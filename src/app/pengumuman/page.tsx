@@ -6,6 +6,7 @@ import { PageHero, PageSection, PublicShell } from "@/components/layout/PublicSh
 import { ACCENT_BG } from "@/components/ui/kit";
 import { PaperScrap } from "@/components/doodles/Sketches";
 import { ANNOUNCEMENTS, type Audience } from "@/lib/data/community";
+import { useAnnouncementStore } from "@/lib/adminStore";
 import { useLang, useT } from "@/lib/providers";
 import { cn, formatDate } from "@/lib/utils";
 
@@ -14,17 +15,52 @@ const AUDIENCE_ICON = { all: Users, kids: Baby, umkm: Store } as const;
 export default function AnnouncementsPage() {
   const t = useT();
   const { lang } = useLang();
+  const { overrides, drafts } = useAnnouncementStore();
   const [filter, setFilter] = useState<Audience>("all");
 
   const rows = useMemo(() => {
-    const published = ANNOUNCEMENTS.filter((a) => a.published);
+    // 1. Seeded announcements with admin overrides applied
+    const seeded = ANNOUNCEMENTS.map((a) => {
+      const o = overrides[a.id] ?? {};
+      return {
+        id: a.id,
+        title: {
+          id: o.titleId ?? a.title.id,
+          jv: o.titleJv ?? a.title.jv,
+        },
+        body: {
+          id: o.bodyId ?? a.body.id,
+          jv: o.bodyJv ?? a.body.jv,
+        },
+        date: a.date,
+        audience: a.audience,
+        accent: a.accent,
+        pinned: o.pinned ?? a.pinned,
+        published: o.published ?? a.published,
+      };
+    });
+
+    // 2. Newly drafted announcements created by admins
+    const written = drafts.map((d) => ({
+      id: d.id,
+      title: { id: d.titleId, jv: d.titleId },
+      body: { id: d.bodyId, jv: d.bodyId },
+      date: d.date,
+      audience: d.audience,
+      accent: d.accent,
+      pinned: d.pinned,
+      published: d.published,
+    }));
+
+    const all = [...written, ...seeded].filter((a) => a.published);
     const visible =
-      filter === "all" ? published : published.filter((a) => a.audience === filter || a.audience === "all");
-    return [...visible].sort((a, b) => {
+      filter === "all" ? all : all.filter((a) => a.audience === filter || a.audience === "all");
+
+    return visible.sort((a, b) => {
       if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
       return b.date.localeCompare(a.date);
     });
-  }, [filter]);
+  }, [overrides, drafts, filter]);
 
   const audienceLabel = (a: Audience) =>
     a === "kids" ? t("news.forKids") : a === "umkm" ? t("news.forUmkm") : t("news.forAll");
@@ -109,7 +145,7 @@ export default function AnnouncementsPage() {
                       </div>
 
                       <h2 className={cn("mt-4", lead ? "d-sm" : "text-[18px] font-bold")}>
-                        {a.title[lang]}
+                        {a.title[lang] || a.title.id}
                       </h2>
                       <p
                         className={cn(
@@ -117,7 +153,7 @@ export default function AnnouncementsPage() {
                           lead ? "text-forest/80" : "text-ink-soft",
                         )}
                       >
-                        {a.body[lang]}
+                        {a.body[lang] || a.body.id}
                       </p>
                     </div>
 

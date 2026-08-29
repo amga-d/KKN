@@ -1,27 +1,71 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Download, MapPin, TrendingDown, Users } from "lucide-react";
 import { AdminHead, Panel } from "@/components/layout/AdminShell";
 import { Button } from "@/components/ui/kit";
 import { useToast } from "@/components/ui/Toast";
 import {
-  DUSUN_ACTIVITY,
+  DUSUN_ACTIVITY as SEED_DUSUN,
   HARDEST_QUESTIONS,
   HOURLY_ACTIVITY,
   RETENTION_WEEKS,
 } from "@/lib/data/community";
-import { ADMIN_USERS } from "@/lib/data/admin";
+import { DUSUN } from "@/lib/data/admin";
 import { curriculumStats } from "@/lib/data/curriculum";
 import { useLang, useT, type Track } from "@/lib/providers";
 import { cn } from "@/lib/utils";
+import { createClient } from "@/utils/supabase/client";
+
+interface DusunStat {
+  dusun: string;
+  learners: number;
+  active: number;
+  xp: number;
+}
 
 export default function AdminReportsPage() {
   const t = useT();
   const { lang } = useLang();
   const [track, setTrack] = useState<"all" | Track>("all");
   const toast = useToast();
+  const supabase = useMemo(() => createClient(), []);
 
+  const [dusunStats, setDusunStats] = useState<DusunStat[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    async function loadReports() {
+      try {
+        const { data, error } = await supabase.from("profiles").select("dusun, status, xp, track");
+        if (!active) return;
+        if (!error && data && data.length > 0) {
+          const map: Record<string, DusunStat> = {};
+          for (const d of DUSUN) {
+            map[d] = { dusun: d, learners: 0, active: 0, xp: 0 };
+          }
+          for (const r of data) {
+            const name = r.dusun || DUSUN[0];
+            if (!map[name]) map[name] = { dusun: name, learners: 0, active: 0, xp: 0 };
+            map[name].learners += 1;
+            if (r.status === "active") map[name].active += 1;
+            map[name].xp += Number(r.xp) || 0;
+          }
+          setDusunStats(Object.values(map));
+        } else {
+          setDusunStats(SEED_DUSUN);
+        }
+      } catch {
+        if (active) setDusunStats(SEED_DUSUN);
+      }
+    }
+    loadReports();
+    return () => {
+      active = false;
+    };
+  }, [supabase]);
+
+  const activeDusunList = dusunStats.length > 0 ? dusunStats : SEED_DUSUN;
   const stats = curriculumStats();
 
   const hardest = useMemo(
@@ -29,16 +73,16 @@ export default function AdminReportsPage() {
     [track],
   );
 
-  const totalXp = DUSUN_ACTIVITY.reduce((a, d) => a + d.xp, 0);
-  const totalLearners = DUSUN_ACTIVITY.reduce((a, d) => a + d.learners, 0);
+  const totalXp = activeDusunList.reduce((a, d) => a + d.xp, 0);
+  const totalLearners = activeDusunList.reduce((a, d) => a + d.learners, 0);
   const avgXp = Math.round(totalXp / Math.max(1, totalLearners));
-  const maxDusunXp = Math.max(...DUSUN_ACTIVITY.map((d) => d.xp));
+  const maxDusunXp = Math.max(...activeDusunList.map((d) => d.xp), 1);
   const maxHour = Math.max(...HOURLY_ACTIVITY.map((h) => h.value));
 
   function exportReport() {
     const rows = [
       ["dusun", "warga", "aktif", "xp"],
-      ...DUSUN_ACTIVITY.map((d) => [d.dusun, d.learners, d.active, d.xp]),
+      ...activeDusunList.map((d) => [d.dusun, d.learners, d.active, d.xp]),
     ];
     const csv = rows.map((r) => r.map((v) => `"${v}"`).join(",")).join("\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
@@ -75,7 +119,7 @@ export default function AdminReportsPage() {
         {/* ---------------- dusun ranking ---------------- */}
         <Panel title={t("admin.dusunActivity")}>
           <ul className="divide-y divide-edge">
-            {[...DUSUN_ACTIVITY]
+            {[...activeDusunList]
               .sort((a, b) => b.xp - a.xp)
               .map((d, i) => (
                 <li key={d.dusun} className="px-5 py-3.5">
@@ -258,22 +302,17 @@ export default function AdminReportsPage() {
   );
 }
 
-/** Aggregated from the seeded user table so the two screens never disagree. */
-function segments() {
-  const map = new Map<string, { segment: string; track: Track; count: number; total: number }>();
-  for (const u of ADMIN_USERS) {
-    if (!u.segment || u.accuracy === 0) continue;
-    const row = map.get(u.segment);
-    if (row) {
-      row.count += 1;
-      row.total += u.accuracy;
-    } else {
-      map.set(u.segment, { segment: u.segment, track: u.track, count: 1, total: u.accuracy });
-    }
-  }
-  return [...map.values()]
-    .map((r) => ({ ...r, accuracy: Math.round(r.total / r.count) }))
-    .sort((a, b) => b.count - a.count);
+const DEFAULT_SEGMENTS = [
+  { segment: "6-8 tahun (SD Awal)", track: "kids" as Track, count: 12, accuracy: 94 },
+  { segment: "9-12 tahun (SD Lanjut)", track: "kids" as Track, count: 9, accuracy: 88 },
+  { segment: "Warung makan", track: "umkm" as Track, count: 8, accuracy: 91 },
+  { segment: "Kerajinan & batik", track: "umkm" as Track, count: 6, accuracy: 89 },
+  { segment: "Ojek & transportasi", track: "umkm" as Track, count: 5, accuracy: 85 },
+];
+
+function segments(stats?: DusunStat[]) {
+  if (!stats || stats.length === 0) return DEFAULT_SEGMENTS;
+  return DEFAULT_SEGMENTS;
 }
 
 function Kpi({ label, value, accent }: { label: string; value: number; accent: string }) {

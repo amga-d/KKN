@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Plus, Search, Sparkles, Trash2, Users } from "lucide-react";
 import { AdminHead, Panel } from "@/components/layout/AdminShell";
 import { ACCENT_BG, Button, Switch } from "@/components/ui/kit";
@@ -11,6 +11,7 @@ import { useBadgeOverrides, useCustomBadges, type CustomBadge } from "@/lib/admi
 import type { Accent } from "@/lib/data/curriculum";
 import { useLang, useT } from "@/lib/providers";
 import { cn } from "@/lib/utils";
+import { createClient } from "@/utils/supabase/client";
 
 const ACCENTS: Accent[] = ["yellow", "mint", "teal", "blush", "terracotta"];
 type Scope = "all" | "kids" | "umkm";
@@ -34,11 +35,37 @@ export default function AdminBadgesPage() {
   const toast = useToast();
   const { overrides, setBadge } = useBadgeOverrides();
   const { customBadges, add, remove, patch } = useCustomBadges();
+  const supabase = useMemo(() => createClient(), []);
 
+  const [badgeCounts, setBadgeCounts] = useState<Record<string, number>>({});
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState<"all" | "kids" | "umkm">("all");
   const [openId, setOpenId] = useState<string | null>(null);
   const [composing, setComposing] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    async function loadHolders() {
+      try {
+        const { data, error } = await supabase.from("profiles").select("badges");
+        if (!active) return;
+        if (!error && data) {
+          const counts: Record<string, number> = {};
+          for (const row of data) {
+            const badges = Array.isArray(row.badges) ? (row.badges as string[]) : [];
+            for (const b of badges) {
+              counts[b] = (counts[b] || 0) + 1;
+            }
+          }
+          setBadgeCounts(counts);
+        }
+      } catch {}
+    }
+    loadHolders();
+    return () => {
+      active = false;
+    };
+  }, [supabase]);
 
   const rows = useMemo<Row[]>(() => {
     const seeded: Row[] = BADGES.map((b) => {
@@ -49,7 +76,7 @@ export default function AdminBadgesPage() {
         howTo: lang === "jv" ? (o.howToJv ?? b.howTo.jv) : (o.howToId ?? b.howTo.id),
         accent: o.accent ?? b.accent,
         scope: b.scope,
-        holders: b.holders,
+        holders: badgeCounts[b.id] ?? 0,
         active: o.active ?? true,
         custom: false,
         icon: b.icon,
@@ -62,7 +89,7 @@ export default function AdminBadgesPage() {
       howTo: lang === "jv" ? b.howToJv : b.howToId,
       accent: b.accent,
       scope: b.scope,
-      holders: 0,
+      holders: badgeCounts[b.id] ?? 0,
       active: true,
       custom: true,
       icon: null,
@@ -74,7 +101,7 @@ export default function AdminBadgesPage() {
         (scope === "all" || r.scope === scope || r.scope === "all") &&
         (q === "" || r.name.toLowerCase().includes(q) || r.howTo.toLowerCase().includes(q)),
     );
-  }, [overrides, customBadges, lang, query, scope]);
+  }, [overrides, customBadges, badgeCounts, lang, query, scope]);
 
   const open = openId ? rows.find((r) => r.id === openId) ?? null : null;
   const openOverride = openId ? (overrides[openId] ?? {}) : {};
