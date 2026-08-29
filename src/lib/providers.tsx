@@ -6,12 +6,15 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
+import type { User } from "@supabase/supabase-js";
 import { dictionaries, type Lang, type StringKey } from "@/lib/i18n/dict";
 import { THEME_KEY as KEY_THEME } from "@/lib/theme-script";
 import { ToastProvider } from "@/components/ui/Toast";
+import { createClient } from "@/utils/supabase/client";
 
 /* ==========================================================================
    Theme
@@ -46,7 +49,6 @@ export function useT() {
 
 /* ==========================================================================
    Learner profile + progress
-   Frontend-only: everything lives in localStorage. No network, no Supabase.
    ========================================================================== */
 
 export type Track = "kids" | "umkm";
@@ -70,7 +72,7 @@ export interface Profile {
   onboarded: boolean;
 }
 
-const DEFAULT_PROFILE: Profile = {
+export const DEFAULT_PROFILE: Profile = {
   name: "Teman Belajar",
   email: "belajar@sardonoharjo.id",
   track: "kids",
@@ -92,23 +94,27 @@ const DEFAULT_PROFILE: Profile = {
 interface ProfileCtxValue {
   profile: Profile;
   ready: boolean;
+  user: User | null;
   update: (patch: Partial<Profile>) => void;
   completeItem: (id: string, xp: number) => void;
   isDone: (id: string) => boolean;
   recordScore: (gameId: string, score: number) => void;
   awardBadge: (id: string) => void;
   reset: () => void;
+  signOut: () => Promise<void>;
 }
 
 const ProfileCtx = createContext<ProfileCtxValue>({
   profile: DEFAULT_PROFILE,
   ready: false,
+  user: null,
   update: () => {},
   completeItem: () => {},
   isDone: () => false,
   recordScore: () => {},
   awardBadge: () => {},
   reset: () => {},
+  signOut: async () => {},
 });
 
 export const useProfile = () => useContext(ProfileCtx);
@@ -117,28 +123,152 @@ export const useProfile = () => useContext(ProfileCtx);
    Root provider
    ========================================================================== */
 
-/**
- * The theme is written to a `data-theme` attribute rather than a class on
- * <html>. React renders <html className={...}> itself, so toggling a class
- * there means two owners for one attribute; `data-theme` is ours alone.
- */
 function applyTheme(next: Theme) {
   document.documentElement.setAttribute("data-theme", next);
 }
 
-
 const KEY_LANG = "ks.lang";
 const KEY_PROFILE = "ks.profile";
+
+function dbToProfile(row: Record<string, unknown>, fallback: Profile): Profile {
+  return {
+    name: typeof row.name === "string" ? row.name : fallback.name,
+    email: typeof row.email === "string" ? row.email : fallback.email,
+    track: row.track === "umkm" ? "umkm" : "kids",
+    ageBand: typeof row.age_band === "string" ? row.age_band : fallback.ageBand,
+    bizType: typeof row.biz_type === "string" ? row.biz_type : fallback.bizType,
+    dailyGoal: typeof row.daily_goal === "number" ? row.daily_goal : fallback.dailyGoal,
+    levelIndex: typeof row.level_index === "number" ? row.level_index : fallback.levelIndex,
+    unlockedLevels: Array.isArray(row.unlocked_levels)
+      ? (row.unlocked_levels as number[])
+      : fallback.unlockedLevels,
+    xp: typeof row.xp === "number" ? row.xp : fallback.xp,
+    streak: typeof row.streak === "number" ? row.streak : fallback.streak,
+    completed: Array.isArray(row.completed) ? (row.completed as string[]) : fallback.completed,
+    badges: Array.isArray(row.badges) ? (row.badges as string[]) : fallback.badges,
+    bestScores:
+      row.best_scores && typeof row.best_scores === "object"
+        ? (row.best_scores as Record<string, number>)
+        : fallback.bestScores,
+    weekXp: Array.isArray(row.week_xp) ? (row.week_xp as number[]) : fallback.weekXp,
+    joinedAt:
+      typeof row.joined_at === "string"
+        ? row.joined_at.slice(0, 10)
+        : fallback.joinedAt,
+    onboarded: Boolean(row.onboarded),
+  };
+}
+
+function profileToDb(p: Profile) {
+  return {
+    name: p.name,
+    email: p.email,
+    track: p.track,
+    age_band: p.ageBand,
+    biz_type: p.bizType,
+    daily_goal: p.dailyGoal,
+    level_index: p.levelIndex,
+    unlocked_levels: p.unlockedLevels,
+    xp: p.xp,
+    streak: p.streak,
+    completed: p.completed,
+    badges: p.badges,
+    best_scores: p.bestScores,
+    week_xp: p.weekXp,
+    onboarded: p.onboarded,
+    updated_at: new Date().toISOString(),
+  };
+}
 
 export function Providers({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<Theme>("light");
   const [lang, setLangState] = useState<Lang>("id");
   const [profile, setProfile] = useState<Profile>(DEFAULT_PROFILE);
+  const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
 
-  /* Hydrate from localStorage once on mount. This has to be an effect: the
-     server render cannot see localStorage, so stored values can only be
-     adopted after the first client paint. */
+  const supabase = useMemo(() => createClient(), []);
+  const userRef = useRef<User | null>(null);
+
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
+
+  // Fetch profile from Supabase profiles table
+  const syncFromSupabase = useCallback(
+    async (authUser: User) => {
+      try {
+        const { data, error } = await supabase
+          .from("profiles")
+          .select("*")
+          .eq("id", authUser.id)
+          .maybeSingle();
+
+        if (error) {
+          console.warn("Supabase profile fetch error:", error.message);
+          return;
+        }
+
+        if (data) {
+          setProfile((prev) => {
+            const loaded = dbToProfile(data as Record<string, unknown>, prev);
+            try {
+              localStorage.setItem(KEY_PROFILE, JSON.stringify(loaded));
+            } catch {}
+            return loaded;
+          });
+        } else {
+          // Profile row doesn't exist yet: insert current local profile
+          setProfile((prev) => {
+            const initial: Profile = {
+              ...prev,
+              email: authUser.email ?? prev.email,
+              name:
+                (authUser.user_metadata?.name as string) ||
+                authUser.email?.split("@")[0] ||
+                prev.name,
+            };
+            supabase
+              .from("profiles")
+              .upsert({
+                id: authUser.id,
+                ...profileToDb(initial),
+              })
+              .then(({ error: insertErr }) => {
+                if (insertErr) console.warn("Supabase profile create error:", insertErr.message);
+              });
+            try {
+              localStorage.setItem(KEY_PROFILE, JSON.stringify(initial));
+            } catch {}
+            return initial;
+          });
+        }
+      } catch (err) {
+        console.warn("Error syncing profile with Supabase:", err);
+      }
+    },
+    [supabase],
+  );
+
+  // Sync profile update to Supabase
+  const syncToSupabase = useCallback(
+    (next: Profile) => {
+      const currentUser = userRef.current;
+      if (!currentUser) return;
+      supabase
+        .from("profiles")
+        .upsert({
+          id: currentUser.id,
+          ...profileToDb(next),
+        })
+        .then(({ error }) => {
+          if (error) console.warn("Failed to persist profile to Supabase:", error.message);
+        });
+    },
+    [supabase],
+  );
+
+  // Hydrate local cache and initialise Supabase Auth + Profile
   useEffect(() => {
     try {
       const storedTheme = localStorage.getItem(KEY_THEME) as Theme | null;
@@ -159,8 +289,30 @@ export function Providers({ children }: { children: ReactNode }) {
     } catch {
       /* storage unavailable — fall back to defaults */
     }
-    setReady(true);
-  }, []);
+
+    // Check current auth user
+    supabase.auth.getUser().then(({ data: { user: currentUser } }) => {
+      if (currentUser) {
+        setUser(currentUser);
+        syncFromSupabase(currentUser);
+      }
+      setReady(true);
+    });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange(async (_event, session) => {
+      const nextUser = session?.user ?? null;
+      setUser(nextUser);
+      if (nextUser) {
+        await syncFromSupabase(nextUser);
+      }
+    });
+
+    return () => {
+      subscription.unsubscribe();
+    };
+  }, [supabase, syncFromSupabase]);
 
   const setTheme = useCallback((next: Theme) => {
     setThemeState(next);
@@ -183,12 +335,16 @@ export function Providers({ children }: { children: ReactNode }) {
     } catch {}
   }, []);
 
-  const persist = useCallback((next: Profile) => {
-    setProfile(next);
-    try {
-      localStorage.setItem(KEY_PROFILE, JSON.stringify(next));
-    } catch {}
-  }, []);
+  const persist = useCallback(
+    (next: Profile) => {
+      setProfile(next);
+      try {
+        localStorage.setItem(KEY_PROFILE, JSON.stringify(next));
+      } catch {}
+      syncToSupabase(next);
+    },
+    [syncToSupabase],
+  );
 
   const update = useCallback(
     (patch: Partial<Profile>) => {
@@ -197,55 +353,79 @@ export function Providers({ children }: { children: ReactNode }) {
         try {
           localStorage.setItem(KEY_PROFILE, JSON.stringify(next));
         } catch {}
+        syncToSupabase(next);
         return next;
       });
     },
-    [],
+    [syncToSupabase],
   );
 
-  const completeItem = useCallback((itemId: string, xp: number) => {
-    setProfile((prev) => {
-      const already = prev.completed.includes(itemId);
-      const week = [...prev.weekXp];
-      // JS getDay(): 0 = Sunday. Our week strip starts on Monday.
-      const dayIdx = (new Date().getDay() + 6) % 7;
-      week[dayIdx] = (week[dayIdx] ?? 0) + xp;
-      const next: Profile = {
-        ...prev,
-        xp: prev.xp + xp,
-        weekXp: week,
-        completed: already ? prev.completed : [...prev.completed, itemId],
-      };
-      try {
-        localStorage.setItem(KEY_PROFILE, JSON.stringify(next));
-      } catch {}
-      return next;
-    });
-  }, []);
+  const completeItem = useCallback(
+    (itemId: string, xp: number) => {
+      setProfile((prev) => {
+        const already = prev.completed.includes(itemId);
+        const week = [...prev.weekXp];
+        // JS getDay(): 0 = Sunday. Our week strip starts on Monday.
+        const dayIdx = (new Date().getDay() + 6) % 7;
+        week[dayIdx] = (week[dayIdx] ?? 0) + xp;
+        const next: Profile = {
+          ...prev,
+          xp: prev.xp + xp,
+          weekXp: week,
+          completed: already ? prev.completed : [...prev.completed, itemId],
+        };
+        try {
+          localStorage.setItem(KEY_PROFILE, JSON.stringify(next));
+        } catch {}
+        syncToSupabase(next);
+        return next;
+      });
+    },
+    [syncToSupabase],
+  );
 
-  const recordScore = useCallback((gameId: string, score: number) => {
-    setProfile((prev) => {
-      const best = Math.max(prev.bestScores[gameId] ?? 0, score);
-      const next = { ...prev, bestScores: { ...prev.bestScores, [gameId]: best } };
-      try {
-        localStorage.setItem(KEY_PROFILE, JSON.stringify(next));
-      } catch {}
-      return next;
-    });
-  }, []);
+  const recordScore = useCallback(
+    (gameId: string, score: number) => {
+      setProfile((prev) => {
+        const best = Math.max(prev.bestScores[gameId] ?? 0, score);
+        const next = { ...prev, bestScores: { ...prev.bestScores, [gameId]: best } };
+        try {
+          localStorage.setItem(KEY_PROFILE, JSON.stringify(next));
+        } catch {}
+        syncToSupabase(next);
+        return next;
+      });
+    },
+    [syncToSupabase],
+  );
 
-  const awardBadge = useCallback((badgeId: string) => {
-    setProfile((prev) => {
-      if (prev.badges.includes(badgeId)) return prev;
-      const next = { ...prev, badges: [...prev.badges, badgeId] };
-      try {
-        localStorage.setItem(KEY_PROFILE, JSON.stringify(next));
-      } catch {}
-      return next;
-    });
-  }, []);
+  const awardBadge = useCallback(
+    (badgeId: string) => {
+      setProfile((prev) => {
+        if (prev.badges.includes(badgeId)) return prev;
+        const next = { ...prev, badges: [...prev.badges, badgeId] };
+        try {
+          localStorage.setItem(KEY_PROFILE, JSON.stringify(next));
+        } catch {}
+        syncToSupabase(next);
+        return next;
+      });
+    },
+    [syncToSupabase],
+  );
 
   const reset = useCallback(() => persist(DEFAULT_PROFILE), [persist]);
+
+  const signOut = useCallback(async () => {
+    try {
+      await supabase.auth.signOut();
+    } catch {}
+    setUser(null);
+    setProfile(DEFAULT_PROFILE);
+    try {
+      localStorage.removeItem(KEY_PROFILE);
+    } catch {}
+  }, [supabase]);
 
   const isDone = useCallback(
     (itemId: string) => profile.completed.includes(itemId),
@@ -260,8 +440,19 @@ export function Providers({ children }: { children: ReactNode }) {
   const themeValue = useMemo(() => ({ theme, setTheme, toggle }), [theme, setTheme, toggle]);
   const langValue = useMemo(() => ({ lang, setLang, t }), [lang, setLang, t]);
   const profileValue = useMemo(
-    () => ({ profile, ready, update, completeItem, isDone, recordScore, awardBadge, reset }),
-    [profile, ready, update, completeItem, isDone, recordScore, awardBadge, reset],
+    () => ({
+      profile,
+      ready,
+      user,
+      update,
+      completeItem,
+      isDone,
+      recordScore,
+      awardBadge,
+      reset,
+      signOut,
+    }),
+    [profile, ready, user, update, completeItem, isDone, recordScore, awardBadge, reset, signOut],
   );
 
   return (
@@ -274,8 +465,3 @@ export function Providers({ children }: { children: ReactNode }) {
     </ThemeCtx.Provider>
   );
 }
-
-/**
- * Runs before paint so a dark-mode visitor never sees a cream flash.
- * Injected as a raw <script> in the root layout.
- */

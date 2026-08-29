@@ -12,7 +12,7 @@ UI stub.
 ```bash
 npm run dev     # http://localhost:3100
 npm run build
-```
+```b
 
 ## Stack
 

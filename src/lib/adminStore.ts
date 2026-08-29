@@ -1,21 +1,21 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Accent } from "@/lib/data/curriculum";
 import type { UserRole, UserStatus } from "@/lib/data/admin";
+import { createClient } from "@/utils/supabase/client";
 
 /**
- * The admin screens are frontend-only, so every edit an operator makes is
- * kept as an *override layer* on top of the seed data in localStorage. That
- * keeps the seed files untouched and makes "Atur ulang" a one-key delete.
+ * The admin override layers sync with Supabase `admin_store` table while
+ * maintaining optimistic local state and localStorage caching for instant feedback.
  */
 function usePersistent<T>(key: string, initial: T) {
   const [value, setValue] = useState<T>(initial);
   const [ready, setReady] = useState(false);
+  const supabase = useMemo(() => createClient(), []);
 
-  // Same story as the learner store: localStorage is client-only, so the
-  // stored layer can only be adopted after mount.
   useEffect(() => {
+    // 1. Immediate local cache hydration
     try {
       const raw = localStorage.getItem(key);
       // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -24,7 +24,23 @@ function usePersistent<T>(key: string, initial: T) {
       /* ignore */
     }
     setReady(true);
-  }, [key]);
+
+    // 2. Fetch remote override from Supabase admin_store
+    supabase
+      .from("admin_store")
+      .select("data")
+      .eq("key", key)
+      .maybeSingle()
+      .then(({ data, error }) => {
+        if (!error && data?.data) {
+          const remoteVal = data.data as T;
+          setValue(remoteVal);
+          try {
+            localStorage.setItem(key, JSON.stringify(remoteVal));
+          } catch {}
+        }
+      });
+  }, [key, supabase]);
 
   const write = useCallback(
     (next: T | ((prev: T) => T)) => {
@@ -35,10 +51,21 @@ function usePersistent<T>(key: string, initial: T) {
         } catch {
           /* ignore */
         }
+        // Async sync to Supabase
+        supabase
+          .from("admin_store")
+          .upsert({
+            key,
+            data: resolved as unknown as Record<string, unknown>,
+            updated_at: new Date().toISOString(),
+          })
+          .then(({ error }) => {
+            if (error) console.warn(`Supabase admin_store sync failed for ${key}:`, error.message);
+          });
         return resolved;
       });
     },
-    [key],
+    [key, supabase],
   );
 
   const clear = useCallback(() => {
@@ -48,8 +75,14 @@ function usePersistent<T>(key: string, initial: T) {
       /* ignore */
     }
     setValue(initial);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+    supabase
+      .from("admin_store")
+      .delete()
+      .eq("key", key)
+      .then(({ error }) => {
+        if (error) console.warn(`Supabase admin_store clear failed for ${key}:`, error.message);
+      });
+  }, [key, initial, supabase]);
 
   return { value, write, clear, ready };
 }

@@ -2,21 +2,44 @@
 
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
-import { ArrowLeft, Check, Info, Send } from "lucide-react";
+import { AlertCircle, ArrowLeft, Check, Info, Loader2, Send } from "lucide-react";
 import { AuthShell } from "@/components/layout/AuthShell";
 import { Button } from "@/components/ui/kit";
 import { useT } from "@/lib/providers";
+import { createClient } from "@/utils/supabase/client";
 
 export default function ForgotPasswordPage() {
   const t = useT();
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  function submit(e: FormEvent) {
+  const supabase = createClient();
+
+  async function submit(e: FormEvent) {
     e.preventDefault();
-    // No auth provider is wired up — this only shows the confirmation state
-    // a real reset flow would land on.
-    setSent(true);
+    if (!email) return;
+    setErrorMsg(null);
+    setLoading(true);
+
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: `${window.location.origin}/auth/callback?next=/pengaturan`,
+      });
+
+      if (error) {
+        setErrorMsg(error.message);
+        setLoading(false);
+        return;
+      }
+
+      setSent(true);
+      setLoading(false);
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : "Gagal mengirim tautan atur ulang sandi");
+      setLoading(false);
+    }
   }
 
   return (
@@ -51,6 +74,13 @@ export default function ForgotPasswordPage() {
           <h1 className="d-md">{t("auth.resetTitle")}</h1>
           <p className="mt-3 text-[15px] leading-relaxed text-ink-soft">{t("auth.resetSub")}</p>
 
+          {errorMsg && (
+            <div className="mt-6 flex items-start gap-2.5 rounded-lg border border-terracotta/40 bg-terracotta/10 p-3.5 text-sm text-terracotta">
+              <AlertCircle size={17} className="mt-0.5 shrink-0" />
+              <p className="leading-snug">{errorMsg}</p>
+            </div>
+          )}
+
           <form onSubmit={submit} className="mt-8 space-y-4">
             <label className="block">
               <span className="label-mono mb-1.5 block text-ink-faint">{t("auth.email")}</span>
@@ -65,9 +95,18 @@ export default function ForgotPasswordPage() {
               />
             </label>
 
-            <Button type="submit" size="lg" full>
-              <Send size={16} />
-              {t("auth.resetCta")}
+            <Button type="submit" size="lg" full disabled={loading}>
+              {loading ? (
+                <>
+                  <Loader2 size={16} className="animate-spin" />
+                  {t("common.loading") || "Mengirim..."}
+                </>
+              ) : (
+                <>
+                  <Send size={16} />
+                  {t("auth.resetCta")}
+                </>
+              )}
             </Button>
           </form>
 

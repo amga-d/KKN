@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { ArrowRight, Eye, EyeOff, Info, ShieldCheck } from "lucide-react";
+import { AlertCircle, ArrowRight, Eye, EyeOff, Info, Loader2, ShieldCheck } from "lucide-react";
 import { AuthShell, GoogleButton } from "@/components/layout/AuthShell";
 import { Button } from "@/components/ui/kit";
 import { useProfile, useT } from "@/lib/providers";
+import { createClient } from "@/utils/supabase/client";
 
 export default function SignInPage() {
   const t = useT();
@@ -15,10 +16,52 @@ export default function SignInPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  function enter(e?: FormEvent) {
-    e?.preventDefault();
-    router.push(profile.onboarded ? "/belajar" : "/onboarding");
+  const supabase = createClient();
+
+  async function handleEmailSignIn(e: FormEvent) {
+    e.preventDefault();
+    if (!email || !password) return;
+    setErrorMsg(null);
+    setLoading(true);
+
+    try {
+      const { error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+
+      if (error) {
+        setErrorMsg(error.message);
+        setLoading(false);
+        return;
+      }
+
+      router.push(profile.onboarded ? "/belajar" : "/onboarding");
+      router.refresh();
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : "Terjadi kesalahan saat masuk");
+      setLoading(false);
+    }
+  }
+
+  async function handleGoogleSignIn() {
+    setErrorMsg(null);
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo: `${window.location.origin}/auth/callback`,
+        },
+      });
+      if (error) {
+        setErrorMsg(error.message);
+      }
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : "Gagal menghubungkan ke Google");
+    }
   }
 
   return (
@@ -26,8 +69,15 @@ export default function SignInPage() {
       <h1 className="d-md">{t("auth.signInTitle")}</h1>
       <p className="mt-3 text-[15px] text-ink-soft">{t("auth.signInSub")}</p>
 
+      {errorMsg && (
+        <div className="mt-6 flex items-start gap-2.5 rounded-lg border border-terracotta/40 bg-terracotta/10 p-3.5 text-sm text-terracotta">
+          <AlertCircle size={17} className="mt-0.5 shrink-0" />
+          <p className="leading-snug">{errorMsg}</p>
+        </div>
+      )}
+
       <div className="mt-8">
-        <GoogleButton label={t("auth.google")} onClick={() => enter()} />
+        <GoogleButton label={t("auth.google")} onClick={handleGoogleSignIn} />
       </div>
 
       <div className="my-6 flex items-center gap-3">
@@ -36,7 +86,7 @@ export default function SignInPage() {
         <span className="h-px flex-1 bg-edge" />
       </div>
 
-      <form onSubmit={enter} className="space-y-4">
+      <form onSubmit={handleEmailSignIn} className="space-y-4">
         <div>
           <label className="label-mono mb-1.5 block text-ink-faint" htmlFor="email">
             {t("auth.email")}
@@ -44,6 +94,7 @@ export default function SignInPage() {
           <input
             id="email"
             type="email"
+            required
             className="field"
             placeholder={t("auth.emailPlaceholder")}
             value={email}
@@ -68,6 +119,7 @@ export default function SignInPage() {
             <input
               id="pw"
               type={show ? "text" : "password"}
+              required
               className="field pr-11"
               placeholder={t("auth.passwordPlaceholder")}
               value={password}
@@ -85,9 +137,18 @@ export default function SignInPage() {
           </div>
         </div>
 
-        <Button type="submit" size="lg" full className="mt-2">
-          {t("auth.signInCta")}
-          <ArrowRight size={16} />
+        <Button type="submit" size="lg" full className="mt-2" disabled={loading}>
+          {loading ? (
+            <>
+              <Loader2 size={16} className="animate-spin" />
+              {t("common.loading") || "Memproses..."}
+            </>
+          ) : (
+            <>
+              {t("auth.signInCta")}
+              <ArrowRight size={16} />
+            </>
+          )}
         </Button>
       </form>
 

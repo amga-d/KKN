@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
   Baby,
@@ -24,8 +25,9 @@ import type { StringKey } from "@/lib/i18n/dict";
 
 export default function ProfilePage() {
   const t = useT();
+  const router = useRouter();
   const { lang } = useLang();
-  const { profile, update, reset } = useProfile();
+  const { profile, update, reset, signOut } = useProfile();
   const [editing, setEditing] = useState(false);
   const [draftName, setDraftName] = useState(profile.name);
 
@@ -263,10 +265,17 @@ export default function ProfilePage() {
           <RotateCcw size={15} />
           {t("admin.resetProgress")}
         </Button>
-        <Link href="/" className="btn btn-ghost py-3 text-[15px] text-terracotta">
+        <button
+          type="button"
+          onClick={async () => {
+            await signOut();
+            router.push("/");
+          }}
+          className="btn btn-ghost py-3 text-[15px] text-terracotta cursor-pointer"
+        >
           <LogOut size={15} />
           {t("profile.signOut")}
-        </Link>
+        </button>
       </div>
     </div>
   );

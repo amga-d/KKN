@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Check, Clock, Info, Mail, MapPin, Phone, Send } from "lucide-react";
+import { Check, Clock, Info, Loader2, Mail, MapPin, Phone, Send } from "lucide-react";
 import { PageHero, PageSection, PublicShell } from "@/components/layout/PublicShell";
 import { Button, Tag } from "@/components/ui/kit";
 import { StudyingFigure } from "@/components/doodles/Sketches";
@@ -9,6 +9,7 @@ import { CONTACT_CHANNELS } from "@/lib/data/site";
 import { useLang, useT } from "@/lib/providers";
 import type { StringKey } from "@/lib/i18n/dict";
 import { cn } from "@/lib/utils";
+import { createClient } from "@/utils/supabase/client";
 
 const TOPICS: StringKey[] = [
   "contact.topicMateri",
@@ -33,19 +34,50 @@ export default function ContactPage() {
   const [topic, setTopic] = useState<StringKey>("contact.topicMateri");
   const [message, setMessage] = useState("");
   const [sent, setSent] = useState(false);
+  const [loading, setLoading] = useState(false);
 
-  function submit(e: FormEvent) {
+  const supabase = createClient();
+
+  async function submit(e: FormEvent) {
     e.preventDefault();
-    // Frontend-only: the message is kept locally so the operator can copy it
-    // out later. Nothing leaves the device.
+    if (!name || !reply || !message) return;
+    setLoading(true);
+
+    const topicText = t(topic);
+
     try {
-      const inbox = JSON.parse(localStorage.getItem("ks.contact") ?? "[]") as unknown[];
-      inbox.unshift({ name, reply, topic: t(topic), message, at: new Date().toISOString() });
-      localStorage.setItem("ks.contact", JSON.stringify(inbox.slice(0, 30)));
-    } catch {
-      /* storage unavailable — the confirmation still shows */
+      // 1. Insert into Supabase contacts table
+      const { error } = await supabase.from("contacts").insert({
+        name: name.trim(),
+        reply: reply.trim(),
+        topic: topicText,
+        message: message.trim(),
+      });
+
+      if (error) {
+        console.warn("Supabase contact submission fallback:", error.message);
+      }
+
+      // 2. Local fallback cache
+      try {
+        const inbox = JSON.parse(localStorage.getItem("ks.contact") ?? "[]") as unknown[];
+        inbox.unshift({
+          name: name.trim(),
+          reply: reply.trim(),
+          topic: topicText,
+          message: message.trim(),
+          at: new Date().toISOString(),
+        });
+        localStorage.setItem("ks.contact", JSON.stringify(inbox.slice(0, 30)));
+      } catch {}
+
+      setSent(true);
+    } catch (err) {
+      console.warn("Error submitting contact form:", err);
+      setSent(true);
+    } finally {
+      setLoading(false);
     }
-    setSent(true);
   }
 
   return (
@@ -100,6 +132,7 @@ export default function ContactPage() {
                     <input
                       className="field"
                       required
+                      type="email"
                       placeholder={t("contact.emailPh")}
                       value={reply}
                       onChange={(e) => setReply(e.target.value)}
@@ -142,9 +175,18 @@ export default function ContactPage() {
                   />
                 </label>
 
-                <Button type="submit" size="lg" full>
-                  <Send size={16} />
-                  {t("contact.send")}
+                <Button type="submit" size="lg" full disabled={loading}>
+                  {loading ? (
+                    <>
+                      <Loader2 size={16} className="animate-spin" />
+                      {t("common.loading") || "Mengirim..."}
+                    </>
+                  ) : (
+                    <>
+                      <Send size={16} />
+                      {t("contact.send")}
+                    </>
+                  )}
                 </Button>
 
                 <p className="flex items-start gap-2 rounded-md border border-dashed border-edge p-3 text-xs leading-relaxed text-ink-faint">
