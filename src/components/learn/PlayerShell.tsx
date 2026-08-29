@@ -2,9 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Heart, X } from "lucide-react";
+import { ArrowRight, Heart, Loader2, Lock, X } from "lucide-react";
 import { Button } from "@/components/ui/kit";
-import { useT } from "@/lib/providers";
+import { useProfile, useT } from "@/lib/providers";
 import { cn } from "@/lib/utils";
 
 /**
@@ -28,7 +28,53 @@ export function PlayerShell({
 }) {
   const t = useT();
   const router = useRouter();
+  const { user, ready } = useProfile();
   const [confirming, setConfirming] = useState(false);
+
+  if (!ready) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-paper">
+        <div className="flex flex-col items-center gap-3">
+          <Loader2 className="animate-spin text-forest" size={32} />
+          <p className="label-mono text-ink-faint">Memuat materi...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-paper p-5">
+        <div className="paper-card w-full max-w-md p-8 text-center">
+          <div className="mx-auto grid h-16 w-16 place-items-center rounded-2xl border border-forest bg-mint text-forest">
+            <Lock size={28} />
+          </div>
+          <h1 className="d-md mt-6">Masuk untuk Belajar</h1>
+          <p className="mt-3 text-sm leading-relaxed text-ink-soft">
+            Kemajuan belajar dan pencapaian lencana Anda akan disimpan ke akun Anda.
+          </p>
+          <div className="mt-8 space-y-3">
+            <Button
+              size="lg"
+              full
+              onClick={() => router.push(`/masuk?next=${encodeURIComponent(exitHref)}`)}
+            >
+              Masuk Sekarang
+              <ArrowRight size={16} />
+            </Button>
+            <Button
+              variant="ghost"
+              size="md"
+              full
+              onClick={() => router.push(exitHref)}
+            >
+              Kembali
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-dvh flex-col bg-paper">

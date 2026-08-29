@@ -6,13 +6,12 @@ import { useState, type FormEvent } from "react";
 import { AlertCircle, ArrowRight, Eye, EyeOff, Info, Loader2, ShieldCheck } from "lucide-react";
 import { AuthShell, GoogleButton } from "@/components/layout/AuthShell";
 import { Button } from "@/components/ui/kit";
-import { useProfile, useT } from "@/lib/providers";
+import { useT } from "@/lib/providers";
 import { createClient } from "@/utils/supabase/client";
 
 export default function SignInPage() {
   const t = useT();
   const router = useRouter();
-  const { profile } = useProfile();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
@@ -28,7 +27,7 @@ export default function SignInPage() {
     setLoading(true);
 
     try {
-      const { error } = await supabase.auth.signInWithPassword({
+      const { data: authData, error } = await supabase.auth.signInWithPassword({
         email: email.trim(),
         password,
       });
@@ -39,7 +38,20 @@ export default function SignInPage() {
         return;
       }
 
-      router.push(profile.onboarded ? "/belajar" : "/onboarding");
+      let isOnboarded = false;
+      if (authData.user) {
+        const { data: profileData } = await supabase
+          .from("profiles")
+          .select("onboarded")
+          .eq("id", authData.user.id)
+          .maybeSingle();
+
+        if (profileData && typeof profileData.onboarded === "boolean") {
+          isOnboarded = profileData.onboarded;
+        }
+      }
+
+      router.push(isOnboarded ? "/belajar" : "/onboarding");
       router.refresh();
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : "Terjadi kesalahan saat masuk");

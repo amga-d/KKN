@@ -70,25 +70,31 @@ export interface Profile {
   weekXp: number[];
   joinedAt: string;
   onboarded: boolean;
+  role?: "learner" | "mentor" | "admin";
+  status?: "active" | "idle" | "suspended";
+  dusun?: string;
 }
 
 export const DEFAULT_PROFILE: Profile = {
-  name: "Teman Belajar",
-  email: "belajar@sardonoharjo.id",
+  name: "",
+  email: "",
   track: "kids",
   ageBand: "ob.age1",
   bizType: "",
   dailyGoal: 10,
   levelIndex: 0,
   unlockedLevels: [0],
-  xp: 340,
-  streak: 4,
-  completed: ["k1-l1", "k1-q1", "k1-g1", "k2-l1"],
-  badges: ["first-step", "word-collector", "streak-3"],
+  xp: 0,
+  streak: 0,
+  completed: [],
+  badges: [],
   bestScores: {},
-  weekXp: [20, 45, 0, 60, 35, 50, 30],
-  joinedAt: "2026-08-02",
+  weekXp: [0, 0, 0, 0, 0, 0, 0],
+  joinedAt: new Date().toISOString().slice(0, 10),
   onboarded: false,
+  role: "learner",
+  status: "active",
+  dusun: "Candi Winangun",
 };
 
 interface ProfileCtxValue {
@@ -156,6 +162,9 @@ function dbToProfile(row: Record<string, unknown>, fallback: Profile): Profile {
         ? row.joined_at.slice(0, 10)
         : fallback.joinedAt,
     onboarded: Boolean(row.onboarded),
+    role: (row.role as "learner" | "mentor" | "admin") ?? fallback.role ?? "learner",
+    status: (row.status as "active" | "idle" | "suspended") ?? fallback.status ?? "active",
+    dusun: typeof row.dusun === "string" ? row.dusun : fallback.dusun ?? "Candi Winangun",
   };
 }
 
@@ -176,6 +185,9 @@ function profileToDb(p: Profile) {
     best_scores: p.bestScores,
     week_xp: p.weekXp,
     onboarded: p.onboarded,
+    role: p.role ?? "learner",
+    status: p.status ?? "active",
+    dusun: p.dusun ?? "Candi Winangun",
     updated_at: new Date().toISOString(),
   };
 }
@@ -295,6 +307,12 @@ export function Providers({ children }: { children: ReactNode }) {
       if (currentUser) {
         setUser(currentUser);
         syncFromSupabase(currentUser);
+      } else {
+        setUser(null);
+        setProfile(DEFAULT_PROFILE);
+        try {
+          localStorage.removeItem(KEY_PROFILE);
+        } catch {}
       }
       setReady(true);
     });
@@ -306,6 +324,11 @@ export function Providers({ children }: { children: ReactNode }) {
       setUser(nextUser);
       if (nextUser) {
         await syncFromSupabase(nextUser);
+      } else {
+        setProfile(DEFAULT_PROFILE);
+        try {
+          localStorage.removeItem(KEY_PROFILE);
+        } catch {}
       }
     });
 

@@ -206,7 +206,7 @@ export default function AppSettingsPage() {
               className="!bg-terracotta !text-cream"
               onClick={() => {
                 reset();
-                setName("Teman Belajar");
+                setName(profile.name || "");
                 setConfirmReset(false);
                 toast(t("admin.resetProgress"), "warn");
               }}

@@ -1,11 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
+  ArrowRight,
   BookA,
   Flame,
   Gamepad2,
+  Loader2,
+  Lock,
   Medal,
   Repeat2,
   Route,
@@ -16,6 +19,7 @@ import {
 } from "lucide-react";
 import { Logo, LogoMark } from "@/components/layout/Logo";
 import { LangToggle, ThemeToggle } from "@/components/layout/Controls";
+import { Button } from "@/components/ui/kit";
 import { useProfile, useT } from "@/lib/providers";
 import type { StringKey } from "@/lib/i18n/dict";
 import { cn } from "@/lib/utils";
@@ -37,8 +41,60 @@ const TABS = NAV.filter((n) => n.tab);
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const t = useT();
+  const router = useRouter();
   const pathname = usePathname();
-  const { profile } = useProfile();
+  const { profile, user, ready } = useProfile();
+
+  // 1. Loading state
+  if (!ready) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-paper">
+        <div className="flex flex-col items-center gap-3">
+          <Loader2 className="animate-spin text-forest" size={32} />
+          <p className="label-mono text-ink-faint">Memuat aplikasi...</p>
+        </div>
+      </div>
+    );
+  }
+
+  // 2. Unauthenticated access gate
+  if (!user) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-paper p-5">
+        <div className="paper-card w-full max-w-md p-8 text-center">
+          <div className="mx-auto grid h-16 w-16 place-items-center rounded-2xl border border-forest bg-mint text-forest">
+            <Lock size={28} />
+          </div>
+          <h1 className="d-md mt-6">Masuk untuk Belajar</h1>
+          <p className="mt-3 text-sm leading-relaxed text-ink-soft">
+            Akses jalur pembelajaran, kuis, latihan, lencana, dan peringkat memerlukan akun terdaftar.
+          </p>
+          <div className="mt-8 space-y-3">
+            <Button
+              size="lg"
+              full
+              onClick={() => router.push(`/masuk?next=${encodeURIComponent(pathname)}`)}
+            >
+              Masuk Sekarang
+              <ArrowRight size={16} />
+            </Button>
+            <Link
+              href="/daftar"
+              className="btn btn-outline w-full py-3 text-center text-sm font-semibold"
+            >
+              Daftar Akun Baru
+            </Link>
+            <Link
+              href="/"
+              className="btn btn-ghost w-full py-2.5 text-xs text-ink-faint"
+            >
+              Kembali ke Beranda
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-dvh lg:flex">

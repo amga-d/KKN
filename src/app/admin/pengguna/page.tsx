@@ -1,32 +1,47 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowUpDown,
   Ban,
   CircleCheck,
   Download,
   Flame,
+  Loader2,
+  RefreshCw,
   Search,
   Star,
+  UserPlus,
   X,
 } from "lucide-react";
 import { AdminHead, Panel } from "@/components/layout/AdminShell";
 import { Button } from "@/components/ui/kit";
 import { useToast } from "@/components/ui/Toast";
-import { ADMIN_USERS, type AdminUser, type UserRole, type UserStatus } from "@/lib/data/admin";
+import {
+  profileToAdminUser,
+  type AdminUser,
+  type UserRole,
+  type UserStatus,
+} from "@/lib/data/admin";
 import { useUserOverrides } from "@/lib/adminStore";
-import { useLang, useT } from "@/lib/providers";
+import { useLang, useProfile, useT } from "@/lib/providers";
 import type { StringKey } from "@/lib/i18n/dict";
 import { cn, formatDate } from "@/lib/utils";
+import { createClient } from "@/utils/supabase/client";
 
 type SortKey = "name" | "xp" | "streak" | "lastSeen";
 
 export default function AdminUsersPage() {
   const t = useT();
   const { lang } = useLang();
+  const { profile: currentAdmin } = useProfile();
   const { overrides, setUser, setMany } = useUserOverrides();
   const toast = useToast();
+
+  const supabase = useMemo(() => createClient(), []);
+
+  const [dbUsers, setDbUsers] = useState<AdminUser[]>([]);
+  const [loading, setLoading] = useState(true);
 
   const [query, setQuery] = useState("");
   const [track, setTrack] = useState<"all" | "kids" | "umkm">("all");
@@ -37,9 +52,47 @@ export default function AdminUsersPage() {
   const [selected, setSelected] = useState<string[]>([]);
   const [detail, setDetail] = useState<AdminUser | null>(null);
 
+  const loadUsers = useCallback(async () => {
+    try {
+      const { data, error } = await supabase.from("profiles").select("*");
+      if (!error && data && data.length > 0) {
+        setDbUsers(data.map((r) => profileToAdminUser(r)));
+      } else {
+        setDbUsers([profileToAdminUser(currentAdmin)]);
+      }
+    } catch {
+      setDbUsers([profileToAdminUser(currentAdmin)]);
+    } finally {
+      setLoading(false);
+    }
+  }, [supabase, currentAdmin]);
+
+  useEffect(() => {
+    let active = true;
+    async function init() {
+      try {
+        const { data, error } = await supabase.from("profiles").select("*");
+        if (!active) return;
+        if (!error && data && data.length > 0) {
+          setDbUsers(data.map((r) => profileToAdminUser(r)));
+        } else {
+          setDbUsers([profileToAdminUser(currentAdmin)]);
+        }
+      } catch {
+        if (active) setDbUsers([profileToAdminUser(currentAdmin)]);
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    init();
+    return () => {
+      active = false;
+    };
+  }, [supabase, currentAdmin]);
+
   const users = useMemo(
-    () => ADMIN_USERS.map((u) => ({ ...u, ...overrides[u.id] })),
-    [overrides],
+    () => dbUsers.map((u) => ({ ...u, ...overrides[u.id] })),
+    [dbUsers, overrides],
   );
 
   const rows = useMemo(() => {
@@ -58,6 +111,42 @@ export default function AdminUsersPage() {
       return ((a[sort] as number) - (b[sort] as number)) * dir;
     });
   }, [users, query, track, status, role, sort, asc]);
+
+  async function updateUserInDb(userId: string, patch: Partial<AdminUser>) {
+    setDbUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, ...patch } : u)));
+    setUser(userId, patch);
+    if (detail && detail.id === userId) {
+      setDetail((prev) => (prev ? { ...prev, ...patch } : null));
+    }
+
+    const dbPatch: Record<string, unknown> = {};
+    if (patch.role) dbPatch.role = patch.role;
+    if (patch.status) dbPatch.status = patch.status;
+    if (typeof patch.xp === "number") dbPatch.xp = patch.xp;
+
+    try {
+      await supabase.from("profiles").update(dbPatch).eq("id", userId);
+    } catch (err) {
+      console.warn("Failed to update profile in Supabase:", err);
+    }
+  }
+
+  async function updateManyInDb(userIds: string[], patch: Partial<AdminUser>) {
+    setDbUsers((prev) =>
+      prev.map((u) => (userIds.includes(u.id) ? { ...u, ...patch } : u)),
+    );
+    setMany(userIds, patch);
+
+    const dbPatch: Record<string, unknown> = {};
+    if (patch.role) dbPatch.role = patch.role;
+    if (patch.status) dbPatch.status = patch.status;
+
+    try {
+      await supabase.from("profiles").update(dbPatch).in("id", userIds);
+    } catch (err) {
+      console.warn("Failed to update profiles in Supabase:", err);
+    }
+  }
 
   function toggleSort(key: SortKey) {
     if (sort === key) setAsc((a) => !a);
@@ -102,10 +191,16 @@ export default function AdminUsersPage() {
         title={t("admin.users")}
         sub={t("admin.usersSub")}
         action={
-          <Button variant="outline" size="sm" onClick={exportCsv}>
-            <Download size={15} />
-            {t("admin.exportCsv")}
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button variant="outline" size="sm" onClick={loadUsers} disabled={loading}>
+              <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
+              Muat Ulang
+            </Button>
+            <Button variant="outline" size="sm" onClick={exportCsv}>
+              <Download size={15} />
+              {t("admin.exportCsv")}
+            </Button>
+          </div>
         }
       />
 
@@ -168,7 +263,7 @@ export default function AdminUsersPage() {
             </span>
             <button
               onClick={() => {
-                setMany(selected, { status: "suspended" });
+                updateManyInDb(selected, { status: "suspended" });
                 toast(`${selected.length} ${t("admin.selected")} · ${t("admin.suspend")}`, "warn");
                 setSelected([]);
               }}
@@ -178,7 +273,7 @@ export default function AdminUsersPage() {
             </button>
             <button
               onClick={() => {
-                setMany(selected, { status: "active" });
+                updateManyInDb(selected, { status: "active" });
                 toast(`${selected.length} ${t("admin.selected")} · ${t("admin.activate")}`);
                 setSelected([]);
               }}
@@ -198,105 +293,124 @@ export default function AdminUsersPage() {
 
       {/* ---------- table ---------- */}
       <Panel>
-        <div className="thin-scroll overflow-x-auto">
-          <table className="w-full min-w-[880px] text-left text-sm">
-            <thead>
-              <tr className="border-b border-edge bg-paper-2">
-                <th className="w-10 px-4 py-3">
-                  <input
-                    type="checkbox"
-                    checked={allShownSelected}
-                    onChange={(e) => setSelected(e.target.checked ? rows.map((r) => r.id) : [])}
-                    aria-label={t("common.all")}
-                    className="h-4 w-4 accent-[var(--ink)]"
-                  />
-                </th>
-                <SortTh label={t("admin.colName")} active={sort === "name"} onClick={() => toggleSort("name")} />
-                <Th>{t("admin.colTrack")}</Th>
-                <Th>{t("admin.colLevel")}</Th>
-                <SortTh label={t("admin.colXp")} active={sort === "xp"} onClick={() => toggleSort("xp")} />
-                <SortTh label={t("admin.colStreak")} active={sort === "streak"} onClick={() => toggleSort("streak")} />
-                <SortTh label={t("admin.colLastSeen")} active={sort === "lastSeen"} onClick={() => toggleSort("lastSeen")} />
-                <Th>{t("admin.colStatus")}</Th>
-                <Th>{t("admin.colRole")}</Th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-edge">
-              {rows.map((u) => (
-                <tr
-                  key={u.id}
-                  className={cn(
-                    "cursor-pointer transition-colors hover:bg-paper-2",
-                    selected.includes(u.id) && "bg-yellow/15",
-                  )}
-                  onClick={() => setDetail(u)}
-                >
-                  <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+        {loading ? (
+          <div className="flex items-center justify-center p-12 text-ink-faint">
+            <Loader2 size={24} className="animate-spin mr-2 text-forest" />
+            <span className="label-mono">Memuat daftar pengguna real-time...</span>
+          </div>
+        ) : (
+          <div className="thin-scroll overflow-x-auto">
+            <table className="w-full min-w-[880px] text-left text-sm">
+              <thead>
+                <tr className="border-b border-edge bg-paper-2">
+                  <th className="w-10 px-4 py-3">
                     <input
                       type="checkbox"
-                      checked={selected.includes(u.id)}
-                      onChange={(e) =>
-                        setSelected((s) =>
-                          e.target.checked ? [...s, u.id] : s.filter((x) => x !== u.id),
-                        )
-                      }
-                      aria-label={u.name}
+                      checked={allShownSelected}
+                      onChange={(e) => setSelected(e.target.checked ? rows.map((r) => r.id) : [])}
+                      aria-label={t("common.all")}
                       className="h-4 w-4 accent-[var(--ink)]"
                     />
-                  </td>
-                  <td className="px-4 py-3">
-                    <p className="font-medium">{u.name}</p>
-                    <p className="label-mono text-ink-faint">{u.email}</p>
-                  </td>
-                  <td className="px-4 py-3">
-                    <span
-                      className={cn(
-                        "label-mono rounded-full border border-forest px-2 py-0.5 text-forest",
-                        u.track === "kids" ? "bg-yellow" : "bg-teal",
-                      )}
-                    >
-                      {u.track === "kids" ? "anak" : "umkm"}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-ink-soft">{u.level + 1}</td>
-                  <td className="px-4 py-3 font-semibold">{u.xp.toLocaleString("id-ID")}</td>
-                  <td className="px-4 py-3">
-                    <span className="inline-flex items-center gap-1 text-ink-soft">
-                      <Flame size={13} className={u.streak > 0 ? "text-terracotta" : ""} />
-                      {u.streak}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-ink-soft">{formatDate(u.lastSeen, lang)}</td>
-                  <td className="px-4 py-3">
-                    <StatusPill status={u.status} t={t} />
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className="label-mono text-ink-soft">
-                      {u.role === "admin"
-                        ? t("admin.roleAdmin")
-                        : u.role === "mentor"
-                          ? t("admin.roleMentor")
-                          : t("admin.roleLearner")}
-                    </span>
-                  </td>
+                  </th>
+                  <SortTh label={t("admin.colName")} active={sort === "name"} onClick={() => toggleSort("name")} />
+                  <Th>{t("admin.colTrack")}</Th>
+                  <Th>{t("admin.colLevel")}</Th>
+                  <SortTh label={t("admin.colXp")} active={sort === "xp"} onClick={() => toggleSort("xp")} />
+                  <SortTh label={t("admin.colStreak")} active={sort === "streak"} onClick={() => toggleSort("streak")} />
+                  <SortTh label={t("admin.colLastSeen")} active={sort === "lastSeen"} onClick={() => toggleSort("lastSeen")} />
+                  <Th>{t("admin.colStatus")}</Th>
+                  <Th>{t("admin.colRole")}</Th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-edge">
+                {rows.map((u) => (
+                  <tr
+                    key={u.id}
+                    className={cn(
+                      "cursor-pointer transition-colors hover:bg-paper-2",
+                      selected.includes(u.id) && "bg-yellow/15",
+                    )}
+                    onClick={() => setDetail(u)}
+                  >
+                    <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                      <input
+                        type="checkbox"
+                        checked={selected.includes(u.id)}
+                        onChange={(e) =>
+                          setSelected((s) =>
+                            e.target.checked ? [...s, u.id] : s.filter((x) => x !== u.id),
+                          )
+                        }
+                        aria-label={u.name}
+                        className="h-4 w-4 accent-[var(--ink)]"
+                      />
+                    </td>
+                    <td className="px-4 py-3">
+                      <p className="font-medium">{u.name}</p>
+                      <p className="label-mono text-ink-faint text-xs">{u.email}</p>
+                    </td>
+                    <td className="px-4 py-3">
+                      <span
+                        className={cn(
+                          "label-mono rounded-full border border-forest px-2 py-0.5 text-forest text-xs",
+                          u.track === "kids" ? "bg-yellow" : "bg-teal",
+                        )}
+                      >
+                        {u.track === "kids" ? "anak" : "umkm"}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-ink-soft">{u.level + 1}</td>
+                    <td className="px-4 py-3 font-semibold">{u.xp.toLocaleString("id-ID")}</td>
+                    <td className="px-4 py-3">
+                      <span className="inline-flex items-center gap-1 text-ink-soft">
+                        <Flame size={13} className={u.streak > 0 ? "text-terracotta" : ""} />
+                        {u.streak}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-ink-soft">{formatDate(u.lastSeen, lang)}</td>
+                    <td className="px-4 py-3">
+                      <StatusPill status={u.status} t={t} />
+                    </td>
+                    <td className="px-4 py-3">
+                      <span
+                        className={cn(
+                          "label-mono rounded px-1.5 py-0.5 text-xs",
+                          u.role === "admin"
+                            ? "bg-mint text-forest font-semibold"
+                            : u.role === "mentor"
+                              ? "bg-yellow text-forest"
+                              : "text-ink-soft",
+                        )}
+                      >
+                        {u.role === "admin"
+                          ? t("admin.roleAdmin")
+                          : u.role === "mentor"
+                            ? t("admin.roleMentor")
+                            : t("admin.roleLearner")}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
 
-        {rows.length === 0 && (
+        {!loading && rows.length === 0 && (
           <div className="px-5 py-12 text-center">
+            <UserPlus size={32} className="mx-auto text-ink-faint mb-3 opacity-40" />
             <p className="text-sm text-ink-faint">{t("admin.noResults")}</p>
-            <Button variant="outline" size="sm" className="mt-4" onClick={clearFilters}>
-              {t("admin.clearFilters")}
-            </Button>
+            {filtered && (
+              <Button variant="outline" size="sm" className="mt-4" onClick={clearFilters}>
+                {t("admin.clearFilters")}
+              </Button>
+            )}
           </div>
         )}
 
         <div className="flex items-center gap-3 border-t border-edge px-5 py-3">
           <span className="label-mono text-ink-faint">
-            {rows.length} {t("common.of")} {users.length}
+            {rows.length} {t("common.of")} {users.length} {t("admin.users").toLowerCase()}
           </span>
           {filtered && (
             <button
@@ -344,7 +458,6 @@ export default function AdminUsersPage() {
               <Field label="Dusun" value={detail.dusun} />
               <Field label={t("admin.colLevel")} value={String(detail.level + 1)} />
               <Field label={t("profile.lessonsDone")} value={String(detail.lessonsDone)} />
-              <Field label={t("admin.avgAccuracy")} value={`${detail.accuracy}%`} />
               <Field label={t("profile.joined")} value={formatDate(detail.joined, lang)} />
               <Field label={t("admin.colLastSeen")} value={formatDate(detail.lastSeen, lang)} />
             </dl>
@@ -356,14 +469,13 @@ export default function AdminUsersPage() {
                   <button
                     key={r}
                     onClick={() => {
-                      setUser(detail.id, { role: r });
-                      setDetail({ ...detail, role: r });
-                      toast(t("admin.colRole"));
+                      updateUserInDb(detail.id, { role: r });
+                      toast(`${t("admin.colRole")}: ${r}`);
                     }}
                     className={cn(
                       "flex-1 rounded-md border px-3 py-2 text-xs font-medium transition-colors",
                       detail.role === r
-                        ? "border-forest bg-mint text-forest"
+                        ? "border-forest bg-mint text-forest font-semibold"
                         : "border-edge text-ink-soft hover:border-ink hover:text-ink",
                     )}
                   >
@@ -382,8 +494,7 @@ export default function AdminUsersPage() {
                 <Button
                   full
                   onClick={() => {
-                    setUser(detail.id, { status: "active" });
-                    setDetail({ ...detail, status: "active" });
+                    updateUserInDb(detail.id, { status: "active" });
                     toast(t("admin.activate"));
                   }}
                 >
@@ -396,8 +507,7 @@ export default function AdminUsersPage() {
                   full
                   className="!border-terracotta !text-terracotta"
                   onClick={() => {
-                    setUser(detail.id, { status: "suspended" });
-                    setDetail({ ...detail, status: "suspended" });
+                    updateUserInDb(detail.id, { status: "suspended" });
                     toast(t("admin.suspend"), "warn");
                   }}
                 >
@@ -409,8 +519,7 @@ export default function AdminUsersPage() {
                 variant="ghost"
                 full
                 onClick={() => {
-                  setUser(detail.id, { xp: 0 });
-                  setDetail({ ...detail, xp: 0 });
+                  updateUserInDb(detail.id, { xp: 0 });
                   toast(t("admin.resetProgress"), "warn");
                 }}
               >

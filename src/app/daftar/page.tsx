@@ -30,7 +30,7 @@ export default function SignUpPage() {
     setLoading(true);
 
     try {
-      const displayName = name.trim() || "Teman Belajar";
+      const displayName = name.trim() || email.trim().split("@")[0] || "Peserta";
       const { data, error } = await supabase.auth.signUp({
         email: email.trim(),
         password,

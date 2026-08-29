@@ -1,21 +1,23 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Bug,
   CircleCheck,
   Heart,
   Lightbulb,
+  Loader2,
+  Mail,
   MapPin,
   MessageSquare,
   PlayCircle,
+  RefreshCw,
   Search,
 } from "lucide-react";
 import { AdminHead, Panel } from "@/components/layout/AdminShell";
 import { Button } from "@/components/ui/kit";
 import { useToast } from "@/components/ui/Toast";
 import {
-  FEEDBACK,
   FEEDBACK_KIND_LABEL,
   FEEDBACK_STATE_LABEL,
   type FeedbackItem,
@@ -25,6 +27,7 @@ import {
 import { useFeedbackStates } from "@/lib/adminStore";
 import { useLang, useT } from "@/lib/providers";
 import { cn, formatDate } from "@/lib/utils";
+import { createClient } from "@/utils/supabase/client";
 
 const KIND_ICON: Record<FeedbackKind, typeof Bug> = {
   bug: Bug,
@@ -40,24 +43,146 @@ const KIND_ACCENT: Record<FeedbackKind, string> = {
   pujian: "bg-blush text-forest",
 };
 
+interface DbContact {
+  id: string;
+  name: string;
+  reply: string;
+  topic: string;
+  message: string;
+  status: string;
+  created_at: string;
+}
+
 export default function AdminFeedbackPage() {
   const t = useT();
   const { lang } = useLang();
   const { states, setState } = useFeedbackStates();
   const toast = useToast();
 
+  const supabase = useMemo(() => createClient(), []);
+
+  const [dbContacts, setDbContacts] = useState<FeedbackItem[]>([]);
+  const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<"all" | FeedbackState>("all");
   const [kind, setKind] = useState<"all" | FeedbackKind>("all");
   const [query, setQuery] = useState("");
 
+  const loadContacts = useCallback(async () => {
+    try {
+      const { data, error } = await supabase
+        .from("contacts")
+        .select("*")
+        .order("created_at", { ascending: false });
+
+      if (!error && data && data.length > 0) {
+        const mapped: FeedbackItem[] = (data as DbContact[]).map((c) => {
+          const topicLower = (c.topic || "").toLowerCase();
+          let k: FeedbackKind = "materi";
+          if (topicLower.includes("kendala") || topicLower.includes("bug") || topicLower.includes("masalah")) {
+            k = "bug";
+          } else if (topicLower.includes("kerjasama") || topicLower.includes("saran") || topicLower.includes("usul")) {
+            k = "usul";
+          } else if (topicLower.includes("pujian") || topicLower.includes("terima kasih")) {
+            k = "pujian";
+          }
+
+          const st = (c.status as FeedbackState) || (states[c.id] as FeedbackState) || "baru";
+
+          return {
+            id: c.id,
+            from: c.name || "Warga",
+            track: "umkm",
+            dusun: c.reply || "Sardonoharjo",
+            date: c.created_at ? c.created_at.slice(0, 10) : new Date().toISOString().slice(0, 10),
+            kind: k,
+            state: st,
+            message: `${c.topic ? `[${c.topic}] ` : ""}${c.message}`,
+            stage: c.reply ? `Kontak: ${c.reply}` : undefined,
+          };
+        });
+        setDbContacts(mapped);
+      } else {
+        setDbContacts([]);
+      }
+    } catch {
+      setDbContacts([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [supabase, states]);
+
+  useEffect(() => {
+    let active = true;
+    async function init() {
+      try {
+        const { data, error } = await supabase
+          .from("contacts")
+          .select("*")
+          .order("created_at", { ascending: false });
+
+        if (!active) return;
+        if (!error && data && data.length > 0) {
+          const mapped: FeedbackItem[] = (data as DbContact[]).map((c) => {
+            const topicLower = (c.topic || "").toLowerCase();
+            let k: FeedbackKind = "materi";
+            if (topicLower.includes("kendala") || topicLower.includes("bug") || topicLower.includes("masalah")) {
+              k = "bug";
+            } else if (topicLower.includes("kerjasama") || topicLower.includes("saran") || topicLower.includes("usul")) {
+              k = "usul";
+            } else if (topicLower.includes("pujian") || topicLower.includes("terima kasih")) {
+              k = "pujian";
+            }
+
+            const st = (c.status as FeedbackState) || (states[c.id] as FeedbackState) || "baru";
+
+            return {
+              id: c.id,
+              from: c.name || "Warga",
+              track: "umkm",
+              dusun: c.reply || "Sardonoharjo",
+              date: c.created_at ? c.created_at.slice(0, 10) : new Date().toISOString().slice(0, 10),
+              kind: k,
+              state: st,
+              message: `${c.topic ? `[${c.topic}] ` : ""}${c.message}`,
+              stage: c.reply ? `Kontak: ${c.reply}` : undefined,
+            };
+          });
+          setDbContacts(mapped);
+        } else {
+          setDbContacts([]);
+        }
+      } catch {
+        if (active) setDbContacts([]);
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    init();
+    return () => {
+      active = false;
+    };
+  }, [supabase, states]);
+
   const items = useMemo(
     () =>
-      FEEDBACK.map((f) => ({
+      dbContacts.map((f) => ({
         ...f,
         state: (states[f.id] as FeedbackState | undefined) ?? f.state,
       })),
-    [states],
+    [dbContacts, states],
   );
+
+  async function handleStateChange(id: string, next: FeedbackState) {
+    setState(id, next);
+    setDbContacts((prev) => prev.map((f) => (f.id === id ? { ...f, state: next } : f)));
+    toast(FEEDBACK_STATE_LABEL[next][lang], next === "selesai" ? "ok" : "info");
+
+    try {
+      await supabase.from("contacts").update({ status: next }).eq("id", id);
+    } catch (err) {
+      console.warn("Error updating contact status in Supabase:", err);
+    }
+  }
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -83,7 +208,16 @@ export default function AdminFeedbackPage() {
 
   return (
     <>
-      <AdminHead title={t("admin.feedback")} sub={t("admin.feedbackSub")} />
+      <AdminHead
+        title={t("admin.feedback")}
+        sub={t("admin.feedbackSub")}
+        action={
+          <Button variant="outline" size="sm" onClick={loadContacts} disabled={loading}>
+            <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
+            Muat Ulang
+          </Button>
+        }
+      />
 
       {/* ---------------- counters ---------------- */}
       <div className="grid grid-cols-3 gap-3">
@@ -139,9 +273,19 @@ export default function AdminFeedbackPage() {
       </Panel>
 
       {/* ---------------- inbox ---------------- */}
-      {rows.length === 0 ? (
+      {loading ? (
         <Panel>
-          <p className="px-5 py-14 text-center text-sm text-ink-faint">{t("admin.fbEmpty")}</p>
+          <div className="flex items-center justify-center p-14 text-ink-faint">
+            <Loader2 size={24} className="animate-spin mr-2 text-forest" />
+            <span className="label-mono">Memuat pesan & umpan balik...</span>
+          </div>
+        </Panel>
+      ) : rows.length === 0 ? (
+        <Panel>
+          <div className="flex flex-col items-center justify-center px-5 py-14 text-center">
+            <Mail size={32} className="text-ink-faint mb-3 opacity-40" />
+            <p className="text-sm text-ink-faint">{t("admin.fbEmpty")}</p>
+          </div>
         </Panel>
       ) : (
         <ul className="space-y-3">
@@ -150,10 +294,7 @@ export default function AdminFeedbackPage() {
               key={f.id}
               item={f}
               lang={lang}
-              onState={(next) => {
-                setState(f.id, next);
-                toast(FEEDBACK_STATE_LABEL[next][lang], next === "selesai" ? "ok" : "info");
-              }}
+              onState={(next) => handleStateChange(f.id, next)}
             />
           ))}
         </ul>
@@ -189,14 +330,6 @@ function FeedbackCard({
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-[15px] font-semibold">{item.from}</span>
-            <span
-              className={cn(
-                "label-mono rounded-full border border-forest px-2 py-0.5 text-forest",
-                item.track === "kids" ? "bg-yellow" : "bg-teal",
-              )}
-            >
-              {item.track === "kids" ? "anak" : "umkm"}
-            </span>
             <span className="label-mono inline-flex items-center gap-1 text-ink-faint">
               <MapPin size={10} />
               {item.dusun}
@@ -206,19 +339,19 @@ function FeedbackCard({
             </time>
           </div>
 
-          <p className="mt-2.5 text-[15px] leading-relaxed">{item.message}</p>
+          <p className="mt-2.5 text-[15px] leading-relaxed break-words">{item.message}</p>
 
           {item.stage && (
-            <p className="label-mono mt-2 inline-flex rounded-full border border-dashed border-edge px-2.5 py-1 text-ink-faint">
-              {t("admin.fbAbout")}: {item.stage}
+            <p className="label-mono mt-2 inline-flex rounded-full border border-dashed border-edge px-2.5 py-1 text-xs text-ink-faint">
+              {item.stage}
             </p>
           )}
         </div>
 
         <span
           className={cn(
-            "label-mono shrink-0 rounded-full border px-2.5 py-1",
-            item.state === "baru" && "border-forest bg-yellow text-forest",
+            "label-mono shrink-0 rounded-full border px-2.5 py-1 text-xs",
+            item.state === "baru" && "border-forest bg-yellow text-forest font-semibold",
             item.state === "diproses" && "border-forest bg-teal text-forest",
             item.state === "selesai" && "border-edge text-ink-faint",
           )}
@@ -244,7 +377,9 @@ function FeedbackCard({
             {t("admin.fbReopen")}
           </Button>
         )}
-        <span className="label-mono ml-auto self-center text-ink-faint">{item.id}</span>
+        <span className="label-mono ml-auto self-center text-[10px] text-ink-faint truncate max-w-[200px]">
+          ID: {item.id}
+        </span>
       </div>
     </li>
   );

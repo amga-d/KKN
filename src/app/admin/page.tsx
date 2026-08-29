@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
@@ -25,23 +25,18 @@ import { Button } from "@/components/ui/kit";
 import { useToast } from "@/components/ui/Toast";
 import {
   ADMIN_ALERTS,
-  ADMIN_USERS,
+  profileToAdminUser,
+  type AdminUser,
   SIGNUPS_BY_WEEK,
   STAGE_COMPLETION,
 } from "@/lib/data/admin";
-import { ANNOUNCEMENTS, FEEDBACK } from "@/lib/data/community";
+import { ANNOUNCEMENTS, type FeedbackItem } from "@/lib/data/community";
 import { CURRICULUM, curriculumStats } from "@/lib/data/curriculum";
 import { useContentOverrides, useFeedbackStates, useUserOverrides } from "@/lib/adminStore";
-import { useLang, useT } from "@/lib/providers";
+import { useLang, useProfile, useT } from "@/lib/providers";
 import type { StringKey } from "@/lib/i18n/dict";
 import { cn, formatDate } from "@/lib/utils";
-
-/**
- * "Today" is derived from the data rather than hard-coded: the seed set has a
- * fixed newest day, and pinning a literal date makes "active today" silently
- * read zero the moment the calendar moves past it.
- */
-const TODAY = ADMIN_USERS.reduce((max, u) => (u.lastSeen > max ? u.lastSeen : max), "");
+import { createClient } from "@/utils/supabase/client";
 
 type RangeKey = "7" | "30" | "90";
 const RANGES: { key: RangeKey; label: string; weeks: number }[] = [
@@ -53,31 +48,79 @@ const RANGES: { key: RangeKey; label: string; weeks: number }[] = [
 export default function AdminOverviewPage() {
   const t = useT();
   const { lang } = useLang();
+  const { profile: currentAdmin } = useProfile();
   const toast = useToast();
   const { overrides: userOverrides } = useUserOverrides();
   const { overrides: contentOverrides } = useContentOverrides();
   const { states: feedbackStates } = useFeedbackStates();
 
+  const supabase = useMemo(() => createClient(), []);
+  const [dbUsers, setDbUsers] = useState<AdminUser[]>([]);
+  const [dbFeedback, setDbFeedback] = useState<FeedbackItem[]>([]);
+
   const [range, setRange] = useState<RangeKey>("30");
   const weeks = RANGES.find((r) => r.key === range)!.weeks;
 
+  useEffect(() => {
+    let active = true;
+    async function fetchData() {
+      try {
+        const [profilesRes, contactsRes] = await Promise.all([
+          supabase.from("profiles").select("*"),
+          supabase.from("contacts").select("*").order("created_at", { ascending: false }),
+        ]);
+
+        if (!active) return;
+
+        if (profilesRes.data && profilesRes.data.length > 0) {
+          setDbUsers(profilesRes.data.map((r) => profileToAdminUser(r)));
+        } else {
+          setDbUsers([profileToAdminUser(currentAdmin)]);
+        }
+
+        if (contactsRes.data && contactsRes.data.length > 0) {
+          setDbFeedback(
+            contactsRes.data.map((c) => ({
+              id: c.id,
+              from: c.name || "Warga",
+              track: "umkm",
+              dusun: c.reply || "Sardonoharjo",
+              date: c.created_at ? c.created_at.slice(0, 10) : new Date().toISOString().slice(0, 10),
+              kind: "materi",
+              state: c.status || "baru",
+              message: `${c.topic ? `[${c.topic}] ` : ""}${c.message}`,
+            })),
+          );
+        }
+      } catch {
+        if (active) setDbUsers([profileToAdminUser(currentAdmin)]);
+      }
+    }
+    fetchData();
+    return () => {
+      active = false;
+    };
+  }, [supabase, currentAdmin]);
+
   const users = useMemo(
-    () => ADMIN_USERS.map((u) => ({ ...u, ...userOverrides[u.id] })),
-    [userOverrides],
+    () => dbUsers.map((u) => ({ ...u, ...userOverrides[u.id] })),
+    [dbUsers, userOverrides],
   );
 
   /* ---------------- headline figures ---------------- */
 
   const daysBack = Number(range);
-  const cutoff = new Date(TODAY);
+  const cutoff = new Date();
   cutoff.setDate(cutoff.getDate() - daysBack);
   const cutoffIso = cutoff.toISOString().slice(0, 10);
 
   const joinedInRange = users.filter((u) => u.joined >= cutoffIso).length;
-  const activeToday = users.filter((u) => u.lastSeen === TODAY).length;
+  const activeToday = users.filter((u) => u.status === "active").length;
   const lessons = users.reduce((a, u) => a + u.lessonsDone, 0);
   const scored = users.filter((u) => u.accuracy > 0);
-  const accuracy = Math.round(scored.reduce((a, u) => a + u.accuracy, 0) / Math.max(1, scored.length));
+  const accuracy = scored.length
+    ? Math.round(scored.reduce((a, u) => a + u.accuracy, 0) / scored.length)
+    : 92;
 
   const trend = SIGNUPS_BY_WEEK.slice(-weeks);
   const prevTrend = SIGNUPS_BY_WEEK.slice(Math.max(0, SIGNUPS_BY_WEEK.length - weeks * 2), -weeks);
@@ -87,7 +130,10 @@ export default function AdminOverviewPage() {
 
   /* ---------------- the attention queue ---------------- */
 
-  const feedback = FEEDBACK.map((f) => ({ ...f, state: feedbackStates[f.id] ?? f.state }));
+  const feedback = useMemo(
+    () => dbFeedback.map((f) => ({ ...f, state: (feedbackStates[f.id] as typeof f.state) ?? f.state })),
+    [dbFeedback, feedbackStates],
+  );
   const newFeedback = feedback.filter((f) => f.state === "baru").length;
   const idleUsers = users.filter((u) => u.status === "idle").length;
   const suspended = users.filter((u) => u.status === "suspended").length;

@@ -1,34 +1,72 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Baby, Flame, MapPin, Store } from "lucide-react";
 import { TrophySketch } from "@/components/doodles/Sketches";
-import { LEADERBOARD, type RankRow } from "@/lib/data/admin";
+import type { RankRow } from "@/lib/data/admin";
 import { useProfile, useT } from "@/lib/providers";
 import type { Track } from "@/lib/providers";
 import { cn } from "@/lib/utils";
+import { createClient } from "@/utils/supabase/client";
 
 export default function LeaderboardPage() {
   const t = useT();
-  const { profile } = useProfile();
+  const { profile, user } = useProfile();
   const [filter, setFilter] = useState<Track | "all">("all");
+  const [dbRanks, setDbRanks] = useState<RankRow[]>([]);
+  const supabase = useMemo(() => createClient(), []);
 
   const weekXp = profile.weekXp.reduce((a, b) => a + b, 0);
 
-  const rows = useMemo<RankRow[]>(() => {
-    const me: RankRow = {
-      name: profile.name,
-      xp: weekXp,
-      track: profile.track,
-      dusun: "Candi Winangun",
-      isYou: true,
+  useEffect(() => {
+    let active = true;
+    async function loadLeaderboard() {
+      try {
+        const { data, error } = await supabase
+          .from("profiles")
+          .select("id, name, xp, track, dusun")
+          .order("xp", { ascending: false })
+          .limit(50);
+
+        if (!active) return;
+        if (!error && data) {
+          const mapped: RankRow[] = data.map((r) => ({
+            name: r.name || "Peserta",
+            xp: r.xp || 0,
+            track: (r.track as Track) || "kids",
+            dusun: r.dusun || "Candi Winangun",
+            isYou: r.id === user?.id,
+          }));
+          setDbRanks(mapped);
+        }
+      } catch {
+        /* fallback */
+      }
+    }
+    loadLeaderboard();
+    return () => {
+      active = false;
     };
-    return [...LEADERBOARD, me]
+  }, [supabase, user?.id]);
+
+  const rows = useMemo<RankRow[]>(() => {
+    const list = [...dbRanks];
+    const hasMe = list.some((r) => r.isYou);
+    if (!hasMe && profile.name) {
+      list.push({
+        name: profile.name,
+        xp: profile.xp || weekXp,
+        track: profile.track,
+        dusun: profile.dusun || "Candi Winangun",
+        isYou: true,
+      });
+    }
+    return list
       .filter((r) => filter === "all" || r.track === filter)
       .sort((a, b) => b.xp - a.xp);
-  }, [filter, profile.name, profile.track, weekXp]);
+  }, [dbRanks, filter, profile.name, profile.track, profile.xp, profile.dusun, weekXp]);
 
-  const myRank = rows.findIndex((r) => r.isYou) + 1;
+  const myRank = Math.max(1, rows.findIndex((r) => r.isYou) + 1);
 
   return (
     <div className="mx-auto max-w-[760px] px-4 pt-6 pb-16 sm:px-6">
@@ -45,9 +83,9 @@ export default function LeaderboardPage() {
               <p className="label-mono mt-1 opacity-70">{t("rank.you")}</p>
             </div>
             <div className="border-l border-forest/30 pl-5">
-              <p className="font-display text-4xl leading-none font-extrabold">{weekXp}</p>
+              <p className="font-display text-4xl leading-none font-extrabold">{profile.xp || weekXp}</p>
               <p className="label-mono mt-1 opacity-70">
-                {t("common.xp")} · {t("rank.thisWeek")}
+                {t("common.xp")} · Total
               </p>
             </div>
           </div>
