@@ -1,209 +1,166 @@
 # Ngomong! — Kampung Inggris Sardonoharjo
 
-Frontend for an English-learning platform built for two very different audiences in
-Kalurahan Sardonoharjo (Ngaglik, Sleman, D.I. Yogyakarta): **children aged 6+** and
-**UMKM owners** who need English at the counter. Includes an operator console for
-managing content, users, announcements and feedback.
+A modern bilingual English-learning platform designed specifically for the community of Kalurahan Sardonoharjo (Ngaglik, Sleman, D.I. Yogyakarta), serving two distinct core learner tracks:
+1. **Children (6–12+ years)** — Gamified visual English learning from basic vocabulary to connected storytelling.
+2. **UMKM Business Owners** — Practical conversational English phrasebooks, counter dialogues, quoting prices, customer service, and product showcases.
 
-This is a **frontend-only build**. There is no backend, no Supabase, and no network
-calls — every piece of state lives in `localStorage`. The Google sign-in button is a
-UI stub.
+Includes a comprehensive **Operator Admin Console** for curriculum curation, user management, village broadcasts, feedback resolution, and analytics across the 8 Dusun of Sardonoharjo.
+
+---
+
+## Tech Stack
+
+- **Framework**: Next.js 16 (App Router, Turbopack, Next Proxy routing)
+- **UI & Logic**: React 19, TypeScript
+- **Styling**: Tailwind CSS v4 (Custom design tokens, dark mode via `data-theme`)
+- **Backend & Database**: Supabase (PostgreSQL, Supabase Auth, Row Level Security, `@supabase/ssr`, `@supabase/supabase-js`)
+- **Icons & Graphics**: `lucide-react`, custom hand-drawn monoline SVG pictograms and sketches
+- **Audio**: Web Speech API integration for English speech synthesis
+
+---
+
+## Getting Started
+
+### 1. Prerequisites & Installation
 
 ```bash
-npm run dev     # http://localhost:3100
-npm run build
-```b
+# Clone repository and navigate to folder
+cd english-village
 
-## Stack
+# Install dependencies
+npm install
+```
 
-Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS v4 · lucide-react.
+### 2. Configure Environment Variables
 
-## Design system — "Buku Sketsa"
+Create a `.env.local` file in the root directory:
 
-A creative-studio sketchbook on cream paper, adapted from the SayBriefly reference:
-Forest Ink `#1a3300` carries the structure, Highlighter Yellow `#ffe95c` is a marker
-stroke (never a CTA), and pastel sticky notes appear one at a time against cream.
-Display type is Bricolage Grotesque 800 with positive tracking; Inter does all
-functional work; Roboto Mono handles micro-labels.
+```env
+NEXT_PUBLIC_SUPABASE_URL=your_supabase_project_url
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key
+```
 
-Two token families live in `src/app/globals.css`:
+### 3. Setup Database Schema
 
-- **Fixed** — `--color-forest`, `--color-yellow`, `--color-mint`, `--color-teal`,
-  `--color-blush`, `--color-terracotta`, `--color-cream`. Never redefined under
-  `.dark`. A sticky note stays mint when the lights go out, and text on it stays
-  Forest Ink, so those pairings can never invert.
-- **Adaptive** — `--paper`, `--ink`, `--edge`, `--act`… These flip inside `.dark`.
-  In dark mode the primary action becomes Sticky Note Mint, because Forest Ink is
-  invisible on a night canvas.
+Run the idempotent SQL script located in [`supabase/schema.sql`](supabase/schema.sql) in your **Supabase SQL Editor** to create the required tables, triggers, and Row Level Security (RLS) policies:
+- `public.profiles` — Learner profile, track, progression, XP, streak, badges, and user roles (`learner`, `mentor`, `admin`).
+- `public.contacts` — Public feedback, bug reports, and contact inquiries with workflow status (`baru`, `diproses`, `selesai`).
+- `public.admin_store` — Platform settings, content overrides, custom badges, and announcements.
 
-Custom classes are declared inside `@layer base` / `@layer components` so Tailwind
-utilities (`hidden`, `md:inline-flex`, …) always win the cascade.
+### 4. Run Development Server
 
-Dark mode rides on a **`data-theme` attribute**, not a class. React renders
-`<html className={...}>` itself, so toggling a class there means two owners for one
-attribute; `data-theme` is ours alone. The pre-paint script that reads it lives in
-`lib/theme-script.ts` and is rendered as the first child of `<body>` — not `<head>`,
-which Next reorders around metadata.
+```bash
+npm run dev
+```
 
-**No photography and no emoji.** Every picture is a hand-drawn monoline SVG:
-`components/doodles/Pictogram.tsx` (104 vocabulary drawings on a 64×64 grid) and
-`components/doodles/Sketches.tsx` (arrows, squiggles, village skyline, trophy).
+Visit [http://localhost:3100](http://localhost:3100) in your browser.
+
+---
+
+## Authentication & Security
+
+- **Authentication Flows**: Email/Password and Google OAuth sign-in, registration with name metadata, and password reset.
+- **Onboarding Check**: Verifies whether new learners have completed the 4-step onboarding wizard directly in the database before routing to `/belajar` or `/onboarding`.
+- **Route Protection**:
+  - Unauthenticated visitors attempting to access learner areas (`/belajar`, `/profil`, `/pengaturan`, `/kamus`, `/latihan`, `/game`, `/lencana`, `/peringkat`) are routed to the authentication gate with automatic return redirection (`/masuk?next=...`).
+  - Learning and quiz player screens (`/pelajaran/*`, `/kuis/*`, `/tes-level`) verify user identity before submitting XP and progress.
+- **Admin Access Control**:
+  - Non-admin users attempting to open `/admin` are gated.
+  - Authorized administrators and mentors manage platform content and user accounts with dedicated badge headers and sign-out controls.
+- **Next.js 16 Proxy**: Session token refreshing handled via [`src/proxy.ts`](src/proxy.ts).
+
+---
+
+## Design System — "Buku Sketsa"
+
+A creative-studio sketchbook aesthetic on cream paper:
+- **Palette**: Forest Ink `#1a3300`, Highlighter Yellow `#ffe95c`, Mint, Teal, Blush, Terracotta, and Warm Cream.
+- **Typography**: Bricolage Grotesque 800 (display headings), Inter (body UI), and Roboto Mono (data labels & micro-metrics).
+- **Dark Mode**: Configured via `data-theme` attribute on `<html>` with non-inverting sticky note accents and seamless pre-paint script.
+- **Visuals**: Zero generic emojis or stock photos — 100+ hand-drawn monoline SVG pictograms (`components/doodles/Pictogram.tsx`) and village sketches.
+
+---
 
 ## Languages
 
-Interface is **Bahasa Indonesia** (default) and **Basa Jawa** — English stays the
-subject being taught, never the chrome. Strings live in `src/lib/i18n/dict.ts`;
-both dictionaries are keyed off the same union type, so a missing Javanese string is
-a type error rather than a silent English fallback.
+Full bilingual interface supporting **Bahasa Indonesia** (default) and **Basa Jawa** (Javanese), with English as the target learning subject. Both dictionaries are strictly typed in `src/lib/i18n/dict.ts` to ensure 100% translation coverage.
 
-## Routes
+---
 
-37 routes in total.
+## Route Overview (38 Routes)
 
-### Public
+### Public & Community
+| Route | Description |
+|---|---|
+| `/` | Landing page with hero, track selector, gamification highlights, and FAQ |
+| `/untuk-anak` | Kids track curriculum overview and sample flashcards |
+| `/untuk-umkm` | UMKM track curriculum, counter dialogue ledger, and phrasebook |
+| `/tentang` | KKN programme timeline, background, and team |
+| `/panduan` | Tabbed guide for parents, UMKM entrepreneurs, and village mentors |
+| `/pengumuman` | Community announcements filterable by audience (All, Kids, UMKM) |
+| `/bantuan` | Help center with search and categorized FAQ accordions |
+| `/kontak` | Live contact form storing inquiries directly to Supabase `contacts` |
+| `/privasi`, `/syarat` | Privacy policy and terms of service |
 
-| Route | What it is |
-| --- | --- |
-| `/` | Landing: hero, two tracks, how-it-works, games, gamification band, FAQ |
-| `/untuk-anak` | Kids track: alternating feature rows, full curriculum, sample vocabulary |
-| `/untuk-umkm` | UMKM track: a full counter transcript, curriculum ledger, phrasebook |
-| `/tentang` | The KKN programme: values, timeline rail, team, content figures |
-| `/panduan` | Three guides (parents / UMKM / mentors) as a tabbed walkthrough |
-| `/pengumuman` | Announcements, filterable by audience |
-| `/bantuan` | Help centre: search, categories, accordion |
-| `/kontak` | Contact form (stores locally) plus channels |
-| `/privasi`, `/syarat` | Legal pages with an anchor rail and a 640px reading column |
+### Authentication & Onboarding
+| Route | Description |
+|---|---|
+| `/masuk` | Sign in with Email/Password or Google OAuth with DB onboarding verification |
+| `/daftar` | Account registration with full name and track preference |
+| `/lupa-sandi` | Password reset link dispatcher |
+| `/auth/callback` | OAuth and email confirmation exchange route |
+| `/onboarding` | 4-step wizard: track selection, age/business segment, daily goal, experience |
 
-### Auth & onboarding
+### Learner Application (Authenticated)
+| Route | Description |
+|---|---|
+| `/belajar` | Zig-zag learning trail with 7 levels per track on dot-grid paper |
+| `/pelajaran/[id]` | Vocabulary cards with definitions, examples, pictograms, and speech audio |
+| `/kuis/[id]` | 4 interactive question types (Picture, Translate, Listen, Sentence Builder) with 3 hearts |
+| `/tes-level` | Placement test for skipping early levels |
+| `/kamus` | Searchable A–Z dictionary derived from taught vocabulary |
+| `/latihan` | Spaced repetition flashcard review based on completed lessons |
+| `/game` | Mini-game arcade hub displaying high scores |
+| `/main/word-scramble`, `/main/memory-match`, `/main/tebak-gambar` | Interactive vocabulary learning games |
+| `/lencana` | 39 unlockable achievement badges |
+| `/peringkat` | Live village leaderboard querying registered learners from Supabase |
+| `/profil` | Learner progress statistics, streak tracker, weekly XP, and sign out |
+| `/pengaturan` | Audio settings, daily goals, theme toggle, and progress reset |
 
-`/masuk`, `/daftar`, `/lupa-sandi`, `/onboarding` (4-step wizard → track, segment,
-daily goal, experience).
+### Admin Console (`/admin`)
+| Route | Description |
+|---|---|
+| `/admin` | Overview dashboard with live KPIs, active users, attention queues, and activity feed |
+| `/admin/pengguna` | Live user management: role switching (`learner`/`mentor`/`admin`), status toggling, XP resets, search, filtering, and real CSV export |
+| `/admin/konten` | Curriculum management: level accordions, stage creation, bulk publish/draft toggles |
+| `/admin/konten/[stageId]` | Granular stage editor: card editor, quiz question inspector, XP rewards |
+| `/admin/lencana` | Custom badge builder, requirement editors, and live holder count tracking |
+| `/admin/pengumuman` | Village broadcast composer with pinning and public sync |
+| `/admin/umpan-balik` | Contact form inbox with status workflow (`baru` → `diproses` → `selesai`) |
+| `/admin/laporan` | Live Dusun analytics across the 8 Dusun of Sardonoharjo and CSV reports |
+| `/admin/pengaturan` | Global platform settings stored in Supabase `admin_store` |
 
-### Learner app
+---
 
-| Route | What it is |
-| --- | --- |
-| `/belajar` | Duolingo-style zig-zag trail on dotted paper, 7 levels per track |
-| `/pelajaran/[id]` | Vocabulary cards with speech synthesis |
-| `/kuis/[id]` | 4 question types, 3 hearts, result screen |
-| `/tes-level` | 8-question placement test, no hearts, 5/8 to skip a level |
-| `/kamus` | Dictionary of every taught word, A–Z, searchable, expandable |
-| `/latihan` | Flashcard review built from lessons the learner has finished |
-| `/main/word-scramble`, `/main/memory-match`, `/main/tebak-gambar` | Mini games |
-| `/game` | Free-play hub with best scores |
-| `/lencana`, `/peringkat`, `/profil`, `/pengaturan` | 39 badges, leaderboard, stats, settings |
+## Content Integrity
 
-### Console
-
-`/admin` (overview), `/admin/pengguna`, `/admin/konten`, `/admin/konten/[stageId]`,
-`/admin/lencana`, `/admin/pengumuman`, `/admin/umpan-balik`, `/admin/laporan`,
-`/admin/pengaturan`.
-
-### Error boundaries
-
-`not-found.tsx`, `error.tsx` (with collapsible technical detail) and `global-error.tsx`
-(fully inlined — it replaces the root layout, so it cannot use the design tokens).
-
-There is deliberately **no root `loading.tsx`**. A loading file at the app root wraps
-the entire document in one Suspense boundary, so React streams the whole page into a
-hidden `<div id="S:0">` staging container and leaves a full duplicate of the DOM
-behind it. That duplicate is what produced
-`NotFoundError: Failed to execute 'removeChild' on 'Node'` and turned every `<Link>`
-into a full page reload. Nothing here fetches on the server, so the boundary bought
-nothing. The page-shaped skeleton now lives in `components/ui/Skeleton.tsx` and is
-used by the small Suspense boundaries the mini games need for `useSearchParams`.
-
-## Content model
-
-`src/lib/data/curriculum.ts` — **Level → Stage → Item**, where an item is a lesson, a
-quiz, or a mini game, and every stage closes with a game. Two independent tracks
-(`kids`, `umkm`), **7 levels each, 46 stages, 138 items, 232 vocabulary cards and
-175 quiz questions**, all authored bilingually.
-
-The kids track climbs from naming animals and weather, through household objects
-and food, short sentences about family and school, storytelling, the body and
-feelings, play and friendship, and finally connected narrative. The UMKM track
-climbs from greeting a customer and quoting a price, through chat replies and
-directions, complaints and opening hours, promotion, then what a product is made
-of and how, running the shop day to day, and finally wholesale, tour packages and
-brand story. The CEFR ladder runs Pre-A1 → A1.1 → A1.2 → A2.1 → A2.2 → A2+ → B1.
-
-Question types: `picture` (pick the English word for a drawing), `translate` (pick the
-meaning in your own language), `listen` (hear it, pick the drawing), `build` (assemble
-an English sentence from tiles).
-
-Progression: items unlock in order within a stage; a stage unlocks when the previous
-stage is fully complete; a **level** unlocks when the level before it is finished (or
-when the placement test opens it early). Clearing a belt shows the next one on the
-trophy and jumps straight to it.
-
-The curriculum lives in `src/lib/data/curriculum/`: `types.ts` (model plus the
-`card` / `lesson` / `quiz` / `game` authoring helpers), `kids.ts` + `kids-more.ts`,
-`umkm.ts` + `umkm-more.ts`, and `index.ts` (lookups, placement tests, totals). The
-import path `@/lib/data/curriculum` is unchanged for consumers.
-
-`src/lib/data/glossary.ts` derives the learner dictionary from the curriculum, so
-adding a vocabulary card automatically adds a dictionary entry and a flashcard.
-
-## Content integrity check
+Run the automated curriculum validation suite to verify quiz completeness, pictogram availability, and bilingual glossary consistency:
 
 ```bash
 npm run check:content
 ```
 
-TypeScript cannot tell you that a quiz answer is missing from its own options, that
-a build-a-sentence exercise can never be solved from its tiles, that a picture game
-uses a word with no drawing, or that a word has no Javanese gloss. `scripts/check-content.ts`
-walks the whole curriculum, both placement tests, the free-play pools, the badges and
-the glossary and checks exactly those things. It also reports any drawing not yet used
-by any lesson, question or game.
+---
 
-## Admin console
+## Verification & Build
 
-The console writes an **override layer** to `localStorage` rather than mutating seed
-data, so "reset" is a single key delete. Overrides are merged back into the learner
-experience by `src/lib/useCurriculum.ts` — renaming a stage or changing an item's XP
-changes what learners actually see on `/belajar`, and unpublishing a stage removes it
-from the path.
+```bash
+# Linting
+npm run lint
 
-- `/admin` — date-range switcher (7 / 30 / 90 days) that actually drives the figures,
-  four KPI tiles with sparklines, an **attention queue** (new feedback, idle and
-  suspended accounts, draft content, draft announcements) where every tile links to
-  the screen that clears it, signup trend, content health, stage funnel, a recent
-  activity feed, alerts, and quick actions.
-- `/admin/pengguna` — 40 seeded accounts, search, three filters, sortable columns,
-  bulk suspend/activate, detail drawer, CSV export, and a clear-filters escape hatch
-  when a filter combination returns nothing.
-- `/admin/konten` — also search across every stage in both languages, per-level bulk
-  publish / unpublish, and a running published-vs-draft tally.
-- `/admin/konten` — level accordion with quick-edit; each row opens a per-stage editor
-  showing that stage's vocabulary cards, quiz questions (with types and answers) and
-  game word lists, plus bilingual title/description, accent and publish state.
-- `/admin/pengumuman` — compose announcements, pin them, publish/unpublish.
-- `/admin/umpan-balik` — feedback inbox with state workflow (baru → diproses → selesai).
-- `/admin/laporan` — dusun ranking, busiest hours, retention, hardest questions, segments.
-- `/admin/lencana` — badge configuration with holder counts, plus creating your own
-  badges (name, requirement, colour, audience) alongside the 39 seeded ones.
-- `/admin/pengaturan` — platform settings and per-area data reset.
+# TypeScript verification
+npx tsc --noEmit
 
-## Shared UI primitives
-
-- `components/ui/Modal.tsx` — one dialog for the whole app: Escape closes it, focus
-  moves inside and is trapped, body scroll locks, focus returns to whatever opened it.
-  Every console dialog previously re-implemented a backdrop and none of them did any
-  of that.
-- `components/ui/Toast.tsx` — the console writes straight to `localStorage`, so
-  without a confirmation strip an operator clicks "suspend" or "publish" and gets no
-  acknowledgement. Mounted globally; call `useToast()`.
-
-## Wiring a backend later
-
-The seams are deliberate and narrow:
-
-- `src/lib/providers.tsx` — the learner profile and all progress mutations
-  (`completeItem`, `recordScore`, `awardBadge`). Swap the `localStorage` reads and
-  writes for Supabase calls; no component changes.
-- `src/lib/adminStore.ts` — the admin override layers, same shape.
-- `src/app/masuk`, `src/app/daftar`, `src/app/lupa-sandi` — replace the submit
-  handlers with real auth.
-- `src/app/kontak` — replace the local stash with a real submission endpoint.
+# Production build
+npm run build
+```
