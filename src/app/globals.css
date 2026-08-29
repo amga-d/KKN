@@ -1,26 +1,426 @@
 @import "tailwindcss";
 
+/* ==========================================================================
+   Kampung Inggris Sardonoharjo — "Buku Sketsa" design system
+   A creative-studio sketchbook on cream paper.
+   Two token families:
+     FIXED    — never redefined in dark mode (sticky notes, marker, brand ink)
+     ADAPTIVE — flips between light paper and night ink
+   ========================================================================== */
+
+@theme {
+  /* ---- FIXED brand surfaces (constant in both themes) ---- */
+  --color-forest: #1a3300;
+  --color-yellow: #ffe95c;
+  --color-mint: #d5f5c2;
+  --color-teal: #a8e5e5;
+  --color-blush: #f6d0ff;
+  --color-terracotta: #cb5521;
+  --color-cream: #fcfaf5;
+
+  /* ---- ADAPTIVE (wired to CSS vars, flipped under [data-theme="dark"]) ---- */
+  --color-paper: var(--paper);
+  --color-paper-2: var(--paper-2);
+  --color-paper-3: var(--paper-3);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-ink-faint: var(--ink-faint);
+  --color-edge: var(--edge);
+  --color-rule: var(--rule);
+  --color-act: var(--act);
+  --color-act-fg: var(--act-fg);
+
+  --font-display: var(--font-bricolage), "Archivo Black", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: var(--font-mono-face), ui-monospace, "JetBrains Mono", Consolas, monospace;
+
+  --radius-btn: 6px;
+  --radius-card: 12px;
+  --radius-nav: 16px;
+}
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --paper: #fcfaf5;
+  --paper-2: #f6f2e7;
+  --paper-3: #efe9d9;
+  --ink: #1a3300;
+  --ink-soft: #4c5f38;
+  --ink-faint: #8b9a78;
+  --edge: #d8d3c1;
+  --rule: #e8e2d0;
+  --act: #1a3300;
+  --act-fg: #fcfaf5;
+  --tape: rgba(255, 233, 92, 0.85);
+  --shadow-lift: rgba(26, 51, 0, 0.09) 0 1px 2px 0;
+  color-scheme: light;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+[data-theme="dark"] {
+  --paper: #13180d;
+  --paper-2: #1b2114;
+  --paper-3: #232b1a;
+  --ink: #eef2e3;
+  --ink-soft: #aebb9c;
+  --ink-faint: #77855f;
+  --edge: #333d26;
+  --rule: #222a18;
+  /* Dark-mode primary action becomes Sticky Note Mint — forest ink is
+     invisible on a night canvas, and mint is a sanctioned action fill. */
+  --act: #d5f5c2;
+  --act-fg: #16280a;
+  --tape: rgba(255, 233, 92, 0.28);
+  --shadow-lift: rgba(0, 0, 0, 0.4) 0 1px 2px 0;
+  color-scheme: dark;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  * {
+    border-color: var(--edge);
+  }
+
+
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    background-color: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.5;
+    overscroll-behavior-y: none;
+    transition: background-color 0.25s ease, color 0.25s ease;
+  }
+
+  ::selection {
+    background: #ffe95c;
+    color: #1a3300;
+  }
+
+  :where(a, button, [role="button"], input, select, textarea):focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+    border-radius: 4px;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@layer components {
+  /* ---------- Paper textures ---------- */
+
+  .paper-ruled {
+    background-image: repeating-linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent 31px,
+      var(--rule) 31px,
+      var(--rule) 32px
+    );
+  }
+
+  .paper-grid {
+    background-image:
+      linear-gradient(to right, var(--rule) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--rule) 1px, transparent 1px);
+    background-size: 28px 28px;
+  }
+
+  .paper-dots {
+    background-image: radial-gradient(var(--rule) 1.2px, transparent 1.2px);
+    background-size: 20px 20px;
+  }
+
+  /* subtle fibre grain so cream does not read as flat white */
+  .paper-grain::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.55;
+    background-image:
+      radial-gradient(circle at 15% 22%, rgba(26, 51, 0, 0.03) 0 1px, transparent 1px),
+      radial-gradient(circle at 68% 61%, rgba(26, 51, 0, 0.024) 0 1px, transparent 1px),
+      radial-gradient(circle at 41% 88%, rgba(26, 51, 0, 0.02) 0 1px, transparent 1px);
+    background-size: 13px 13px, 21px 21px, 17px 17px;
+  }
+
+  /* ---------- Marker highlight ---------- */
+  .marker {
+    position: relative;
+    display: inline;
+    background-image: linear-gradient(
+      104deg,
+      transparent 0.3%,
+      #ffe95c 1.4%,
+      #ffe95c 98.4%,
+      transparent 99.6%
+    );
+    background-repeat: no-repeat;
+    background-size: 100% 78%;
+    background-position: 0 62%;
+    padding: 0 0.1em;
+    color: #1a3300;
+    border-radius: 2px;
+  }
+
+  .underline-scribble {
+    position: relative;
+    white-space: nowrap;
+  }
+
+  .underline-scribble::after {
+    content: "";
+    position: absolute;
+    left: -2%;
+    right: -2%;
+    bottom: -0.14em;
+    height: 0.15em;
+    background: #ffe95c;
+    border-radius: 999px;
+    transform: rotate(-0.7deg);
+  }
+
+  /* ---------- Type ---------- */
+  .d-xl {
+    font-family: var(--font-display);
+    font-weight: 800;
+    letter-spacing: 0.035em;
+    line-height: 0.98;
+    font-size: clamp(2.5rem, 8.5vw, 5.25rem);
+  }
+
+  .d-lg {
+    font-family: var(--font-display);
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    line-height: 1;
+    font-size: clamp(2rem, 6.2vw, 3.5rem);
+  }
+
+  .d-md {
+    font-family: var(--font-display);
+    font-weight: 800;
+    letter-spacing: 0.025em;
+    line-height: 1.05;
+    font-size: clamp(1.6rem, 4.6vw, 2.4rem);
+  }
+
+  .d-sm {
+    font-family: var(--font-display);
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    line-height: 1.12;
+    font-size: clamp(1.2rem, 3.4vw, 1.65rem);
+  }
+
+  .label-mono {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    font-weight: 400;
+  }
+
+  /* ---------- Sticky notes / cards ---------- */
+  .sticky-note {
+    border-radius: var(--radius-card);
+    border: 1px solid #1a3300;
+    color: #1a3300;
+    box-shadow: 2px 3px 0 0 rgba(26, 51, 0, 0.16);
+  }
+
+  [data-theme="dark"] .sticky-note {
+    box-shadow: 2px 3px 0 0 rgba(0, 0, 0, 0.5);
+  }
+
+  .paper-card {
+    background: var(--paper);
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-card);
+  }
+
+  .card-lift {
+    transition: transform 0.18s ease, box-shadow 0.18s ease;
+  }
+
+  .card-lift:hover {
+    transform: translateY(-3px) rotate(-0.35deg);
+  }
+
+  /* washi tape strip pinned to a card top edge */
+  .tape::before {
+    content: "";
+    position: absolute;
+    top: -10px;
+    left: 50%;
+    width: 74px;
+    height: 20px;
+    transform: translateX(-50%) rotate(-2.4deg);
+    background: var(--tape);
+    border-left: 1px dashed rgba(26, 51, 0, 0.25);
+    border-right: 1px dashed rgba(26, 51, 0, 0.25);
+  }
+
+  /* ---------- Controls ---------- */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: var(--radius-btn);
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    transition: transform 0.12s ease, background-color 0.15s ease, box-shadow 0.15s ease,
+      color 0.15s ease, filter 0.15s ease;
+    cursor: pointer;
+  }
+
+  .btn:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  .btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .btn-primary {
+    background: var(--act);
+    color: var(--act-fg);
+    box-shadow: var(--shadow-lift);
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    filter: brightness(1.08);
+  }
+
+  .btn-outline {
+    background: transparent;
+    color: var(--ink);
+    border: 1px solid var(--ink);
+  }
+
+  .btn-outline:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--ink) 8%, transparent);
+  }
+
+  .btn-ghost {
+    background: transparent;
+    color: var(--ink-soft);
+  }
+
+  .btn-ghost:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--ink) 7%, transparent);
+    color: var(--ink);
+  }
+
+  /* chunky pressed key used for quiz + game answers */
+  .btn-key {
+    border: 1px solid #1a3300;
+    color: #1a3300;
+    border-radius: 10px;
+    box-shadow: 0 3px 0 0 #1a3300;
+    transition: transform 0.08s ease, box-shadow 0.08s ease, background-color 0.15s ease;
+  }
+
+  .btn-key:active:not(:disabled) {
+    transform: translateY(3px);
+    box-shadow: 0 0 0 0 #1a3300;
+  }
+
+  [data-theme="dark"] .btn-key {
+    border-color: #0d1706;
+    box-shadow: 0 3px 0 0 #0d1706;
+  }
+
+  .field {
+    width: 100%;
+    background: var(--paper);
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-btn);
+    padding: 0.75rem 0.875rem;
+    color: var(--ink);
+    font-size: 16px;
+    outline: none;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+
+  .field::placeholder {
+    color: var(--ink-faint);
+  }
+
+  .field:focus {
+    border-color: var(--ink);
+    box-shadow: 0 0 0 3px var(--tape);
+  }
+
+  .anim-bobble { animation: bobble 3.5s ease-in-out infinite; }
+  .anim-pulse-ring { animation: pulse-ring 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+  .anim-pop { animation: pop-in 0.28s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+  .anim-rise { animation: rise 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
+  .anim-shake { animation: shake 0.4s ease both; }
+  .anim-sheet { animation: slide-up-sheet 0.28s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+  .sketch-draw path,
+  .sketch-draw line,
+  .sketch-draw circle,
+  .sketch-draw polyline {
+    stroke-dasharray: 500;
+    stroke-dashoffset: 500;
+    animation: draw 1.8s ease forwards;
+  }
 }
+
+/* ---------- Motion ---------- */
+@keyframes bobble {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+
+@keyframes pulse-ring {
+  0% { box-shadow: 0 0 0 0 rgba(255, 233, 92, 0.9); }
+  70% { box-shadow: 0 0 0 14px rgba(255, 233, 92, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(255, 233, 92, 0); }
+}
+
+@keyframes pop-in {
+  from { opacity: 0; transform: scale(0.9); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes shake {
+  10%, 90% { transform: translateX(-2px); }
+  30%, 70% { transform: translateX(4px); }
+  50% { transform: translateX(-5px); }
+}
+
+@keyframes slide-up-sheet {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+
+@keyframes draw {
+  to { stroke-dashoffset: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+/* ---------- Scrollbars ---------- */
+.thin-scroll::-webkit-scrollbar { height: 6px; width: 6px; }
+.thin-scroll::-webkit-scrollbar-thumb { background: var(--edge); border-radius: 999px; }
+.thin-scroll::-webkit-scrollbar-track { background: transparent; }
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }

@@ -39,3 +39,11 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+README.md
+
+# claude / ai files
+CLAUDE.md
+AGENTS.md
+.claude/
+.claude*
