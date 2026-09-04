@@ -1,15 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ArrowRight, GraduationCap, RotateCcw, Sparkles } from "lucide-react";
 import { QuizRunner, type QuizResult } from "@/components/learn/QuizRunner";
 import { Button, ButtonLink } from "@/components/ui/kit";
 import { TrophySketch, Squiggle } from "@/components/doodles/Sketches";
-import { CURRICULUM, LEVEL_TEST } from "@/lib/data/curriculum";
+import { CURRICULUM, buildPlacementTest } from "@/lib/data/curriculum";
 import { useLang, useProfile, useT } from "@/lib/providers";
 
-/** Score needed on the 6-question placement test to skip ahead a level. */
-const PASS = 5;
+/** How many questions the placement test draws from the current level. */
+const TEST_SIZE = 6;
 
 export default function LevelTestPage() {
   const t = useT();
@@ -20,12 +20,21 @@ export default function LevelTestPage() {
   const [result, setResult] = useState<QuizResult | null>(null);
   const [attempt, setAttempt] = useState(0);
 
-  const questions = LEVEL_TEST[profile.track];
   const levels = CURRICULUM[profile.track];
+
+  // A fresh random draw from the current level for each attempt. `attempt` is a
+  // dependency purely so retaking the test reshuffles the questions.
+  const questions = useMemo(() => {
+    void attempt;
+    return buildPlacementTest(profile.track, profile.levelIndex, TEST_SIZE);
+  }, [profile.track, profile.levelIndex, attempt]);
+
+  // Pass threshold scales with however many questions the level could supply.
+  const pass = Math.max(1, Math.ceil(questions.length * 0.75));
 
   function handleFinish(r: QuizResult) {
     setResult(r);
-    if (r.correct >= PASS) {
+    if (r.correct >= pass) {
       // Passing opens the next belt and drops the learner straight into it.
       const target = Math.min(profile.levelIndex + 1, levels.length - 1);
       update({
@@ -55,7 +64,7 @@ export default function LevelTestPage() {
           <ul className="paper-card space-y-3 p-5 text-left text-sm">
             <Row label={t("learn.level")} value={`${profile.levelIndex + 1} · ${levels[profile.levelIndex].name[lang]}`} />
             <Row label="Soal" value={`${questions.length}`} />
-            <Row label="Lulus" value={`${PASS}/${questions.length}`} />
+            <Row label="Lulus" value={`${pass}/${questions.length}`} />
             <Row label={t("quiz.hearts")} value="—" />
           </ul>
 
@@ -75,7 +84,7 @@ export default function LevelTestPage() {
 
   /* ---------- result ---------- */
   if (result) {
-    const passed = result.correct >= PASS;
+    const passed = result.correct >= pass;
     return (
       <div className="grid min-h-dvh place-items-center px-5 py-10 text-center">
         <div className="w-full max-w-md">

@@ -9,6 +9,7 @@ create table if not exists public.profiles (
   id uuid primary key references auth.users on delete cascade,
   name text not null default 'Peserta Baru',
   email text,
+  username text,
   track text not null default 'kids' check (track in ('kids', 'umkm')),
   age_band text not null default 'ob.age1',
   biz_type text not null default '',
@@ -21,6 +22,7 @@ create table if not exists public.profiles (
   badges jsonb not null default '[]'::jsonb,
   best_scores jsonb not null default '{}'::jsonb,
   week_xp jsonb not null default '[0, 0, 0, 0, 0, 0, 0]'::jsonb,
+  track_data jsonb not null default '{}'::jsonb,
   role text not null default 'learner' check (role in ('learner', 'mentor', 'admin')),
   status text not null default 'active' check (status in ('active', 'idle', 'suspended')),
   dusun text not null default 'Candi Winangun',
@@ -32,6 +34,7 @@ create table if not exists public.profiles (
 -- Ensure all columns exist even if table was created in an earlier migration
 alter table public.profiles add column if not exists name text not null default 'Peserta Baru';
 alter table public.profiles add column if not exists email text;
+alter table public.profiles add column if not exists username text;
 alter table public.profiles add column if not exists track text not null default 'kids';
 alter table public.profiles add column if not exists age_band text not null default 'ob.age1';
 alter table public.profiles add column if not exists biz_type text not null default '';
@@ -44,12 +47,17 @@ alter table public.profiles add column if not exists completed jsonb not null de
 alter table public.profiles add column if not exists badges jsonb not null default '[]'::jsonb;
 alter table public.profiles add column if not exists best_scores jsonb not null default '{}'::jsonb;
 alter table public.profiles add column if not exists week_xp jsonb not null default '[0, 0, 0, 0, 0, 0, 0]'::jsonb;
+alter table public.profiles add column if not exists track_data jsonb not null default '{}'::jsonb;
 alter table public.profiles add column if not exists role text not null default 'learner';
 alter table public.profiles add column if not exists status text not null default 'active';
 alter table public.profiles add column if not exists dusun text not null default 'Candi Winangun';
 alter table public.profiles add column if not exists joined_at timestamptz not null default now();
 alter table public.profiles add column if not exists onboarded boolean not null default false;
 alter table public.profiles add column if not exists updated_at timestamptz not null default now();
+
+-- Usernames back the emailless (username + password) auth flow. Unique so no two
+-- accounts share one; NULL for Google/email accounts (Postgres allows many NULLs).
+create unique index if not exists profiles_username_key on public.profiles (username);
 
 -- Enable RLS for profiles
 alter table public.profiles enable row level security;
@@ -91,18 +99,20 @@ language plpgsql
 security definer set search_path = public
 as $$
 begin
-  insert into public.profiles (id, email, name, onboarded, role, status)
+  insert into public.profiles (id, email, name, username, onboarded, role, status)
   values (
     new.id,
     new.email,
     coalesce(new.raw_user_meta_data->>'name', split_part(new.email, '@', 1), 'Peserta Baru'),
+    new.raw_user_meta_data->>'username',
     false,
     coalesce(new.raw_user_meta_data->>'role', 'learner'),
     'active'
   )
   on conflict (id) do update set
     email = excluded.email,
-    name = coalesce(excluded.name, public.profiles.name);
+    name = coalesce(excluded.name, public.profiles.name),
+    username = coalesce(excluded.username, public.profiles.username);
   return new;
 end;
 $$;

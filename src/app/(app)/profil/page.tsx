@@ -16,6 +16,7 @@ import {
   Target,
 } from "lucide-react";
 import { ACCENT_BG, Button, ProgressBar } from "@/components/ui/kit";
+import { Modal } from "@/components/ui/Modal";
 import { LangToggle, ThemeToggle } from "@/components/layout/Controls";
 import { BADGES } from "@/lib/data/badges";
 import { CURRICULUM } from "@/lib/data/curriculum";
@@ -27,9 +28,14 @@ export default function ProfilePage() {
   const t = useT();
   const router = useRouter();
   const { lang } = useLang();
-  const { profile, update, reset, signOut } = useProfile();
+  const { profile, update, switchTrack, reset, signOut } = useProfile();
   const [editing, setEditing] = useState(false);
   const [draftName, setDraftName] = useState(profile.name);
+  const [switchOpen, setSwitchOpen] = useState(false);
+
+  const otherTrack = profile.track === "kids" ? "umkm" : "kids";
+  const otherTrackLabel = otherTrack === "kids" ? t("ob.kid") : t("ob.umkm");
+  const hasOtherProgress = Boolean(profile.trackData?.[otherTrack]);
 
   const level = CURRICULUM[profile.track][Math.min(profile.levelIndex, 2)];
   const owned = BADGES.filter((b) => profile.badges.includes(b.id));
@@ -88,7 +94,9 @@ export default function ProfilePage() {
               <h1 className="d-sm truncate">{profile.name}</h1>
             )}
 
-            <p className="label-mono mt-1.5 truncate text-ink-faint">{profile.email}</p>
+            <p className="label-mono mt-1.5 truncate text-ink-faint">
+              {profile.username ? `@${profile.username}` : profile.email}
+            </p>
 
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-forest bg-yellow px-2.5 py-1 text-forest">
@@ -226,13 +234,7 @@ export default function ProfilePage() {
           </Row>
           <Row label={t("profile.track")}>
             <button
-              onClick={() =>
-                update({
-                  track: profile.track === "kids" ? "umkm" : "kids",
-                  levelIndex: 0,
-                  unlockedLevels: [0],
-                })
-              }
+              onClick={() => setSwitchOpen(true)}
               className="flex items-center gap-1.5 text-sm font-medium text-ink"
             >
               {profile.track === "kids" ? t("ob.kid") : t("ob.umkm")}
@@ -277,6 +279,52 @@ export default function ProfilePage() {
           {t("profile.signOut")}
         </button>
       </div>
+
+      {/* ---------- track switch confirmation ---------- */}
+      <Modal
+        open={switchOpen}
+        onClose={() => setSwitchOpen(false)}
+        title="Ganti Jalur Belajar"
+        size="sm"
+        footer={
+          <div className="flex gap-3">
+            <Button variant="outline" size="md" full onClick={() => setSwitchOpen(false)}>
+              {t("common.cancel") || "Batal"}
+            </Button>
+            <Button
+              size="md"
+              full
+              onClick={() => {
+                switchTrack(otherTrack);
+                setSwitchOpen(false);
+              }}
+            >
+              {otherTrack === "kids" ? <Baby size={16} /> : <Store size={16} />}
+              {otherTrackLabel}
+            </Button>
+          </div>
+        }
+      >
+        <div className="flex items-start gap-3">
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-forest bg-mint text-forest">
+            {otherTrack === "kids" ? <Baby size={22} /> : <Store size={22} />}
+          </span>
+          <p className="text-[15px] leading-relaxed text-ink-soft">
+            Kamu akan pindah ke jalur <strong className="text-ink">{otherTrackLabel}</strong>.
+            Kemajuanmu di jalur{" "}
+            <strong className="text-ink">
+              {profile.track === "kids" ? t("ob.kid") : t("ob.umkm")}
+            </strong>{" "}
+            (XP, level, dan pelajaran) tetap tersimpan dan bisa kamu lanjutkan kapan saja.
+            Lencana dan streak berlaku untuk kedua jalur.
+          </p>
+        </div>
+        <p className="mt-4 rounded-lg border border-dashed border-edge bg-paper-2 px-4 py-3 text-sm text-ink-soft">
+          {hasOtherProgress
+            ? `Kamu akan melanjutkan ${otherTrackLabel} dari kemajuan terakhirmu.`
+            : `Ini pertama kalinya kamu membuka ${otherTrackLabel} — kamu akan mulai dari awal.`}
+        </p>
+      </Modal>
     </div>
   );
 }
