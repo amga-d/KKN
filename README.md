@@ -1,7 +1,7 @@
 # Ngomong! Kampung Inggris Sardonoharjo
 
 A modern bilingual English-learning platform designed specifically for the community of Kalurahan Sardonoharjo (Ngaglik, Sleman, D.I. Yogyakarta), serving two distinct core learner tracks:
-1. **Children (6–12+ years)** — Gamified visual English learning from basic vocabulary to connected storytelling.
+1. **Children (6–12+ years)** — Gamified visual English learning from basic vocabulary to connected storytelling
 2. **UMKM Business Owners** — Practical conversational English phrasebooks, counter dialogues, quoting prices, customer service, and product showcases.
 
 Includes a comprehensive **Operator Admin Console** for curriculum curation, user management, village broadcasts, feedback resolution, and analytics across the 8 Dusun of Sardonoharjo.
