@@ -182,6 +182,8 @@ const id = {
 
   /* ---------------- onboarding ---------------- */
   "ob.step": "Langkah",
+  "ob.nameTitle": "Mau dipanggil apa?",
+  "ob.nameSub": "Nama panggilan ini yang akan kami tampilkan di aplikasi.",
   "ob.q1Title": "Siapa yang akan belajar?",
   "ob.q1Sub": "Kami akan menyiapkan materi yang berbeda untuk tiap pilihan.",
   "ob.kid": "Anak-anak",
@@ -877,6 +879,8 @@ const jv: Record<StringKey, string> = {
 
   /* ---------------- onboarding ---------------- */
   "ob.step": "Langkah",
+  "ob.nameTitle": "Arep ditimbali apa?",
+  "ob.nameSub": "Jeneng timbalan iki sing bakal ditampilake ing aplikasi.",
   "ob.q1Title": "Sapa sing arep sinau?",
   "ob.q1Sub": "Aku bakal nyiapake materi sing beda kanggo saben pilihan.",
   "ob.kid": "Bocah-bocah",

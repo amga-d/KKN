@@ -12,7 +12,7 @@ import { useProfile, useT, type Track } from "@/lib/providers";
 import type { StringKey } from "@/lib/i18n/dict";
 import { cn } from "@/lib/utils";
 
-const TOTAL = 4;
+const TOTAL = 5;
 
 export default function OnboardingPage() {
   const t = useT();
@@ -20,6 +20,7 @@ export default function OnboardingPage() {
   const { update } = useProfile();
 
   const [step, setStep] = useState(0);
+  const [nick, setNick] = useState("");
   const [track, setTrack] = useState<Track | null>(null);
   const [segment, setSegment] = useState<StringKey | null>(null);
   const [goal, setGoal] = useState<number | null>(null);
@@ -37,6 +38,7 @@ export default function OnboardingPage() {
       return;
     }
     update({
+      name: nick.trim(),
       track: track ?? "kids",
       ageBand: track === "kids" ? (segment ?? "ob.age1") : "",
       bizType: track === "umkm" ? (segment ?? "ob.biz1") : "",
@@ -47,10 +49,11 @@ export default function OnboardingPage() {
   }
 
   const canAdvance =
-    (step === 0 && track !== null) ||
-    (step === 1 && segment !== null) ||
-    (step === 2 && goal !== null) ||
-    (step === 3 && experience !== null);
+    (step === 0 && nick.trim().length > 0) ||
+    (step === 1 && track !== null) ||
+    (step === 2 && segment !== null) ||
+    (step === 3 && goal !== null) ||
+    (step === 4 && experience !== null);
 
   if (done) return <FinishScreen wantsTest={experience === 2} />;
 
@@ -87,6 +90,22 @@ export default function OnboardingPage() {
 
       <main className="mx-auto w-full max-w-[760px] flex-1 px-5 py-10 sm:py-14">
         {step === 0 && (
+          <Step title={t("ob.nameTitle")} sub={t("ob.nameSub")}>
+            <input
+              className="field text-lg"
+              placeholder={t("auth.namePlaceholder")}
+              value={nick}
+              autoFocus
+              maxLength={30}
+              onChange={(e) => setNick(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && canAdvance) advance();
+              }}
+            />
+          </Step>
+        )}
+
+        {step === 1 && (
           <Step title={t("ob.q1Title")} sub={t("ob.q1Sub")}>
             <div className="grid gap-4 sm:grid-cols-2">
               <TrackCard
@@ -119,7 +138,7 @@ export default function OnboardingPage() {
           </Step>
         )}
 
-        {step === 1 && (
+        {step === 2 && (
           <Step
             title={track === "umkm" ? t("ob.q2TitleUmkm") : t("ob.q2TitleKid")}
             sub={track === "umkm" ? t("ob.q2SubUmkm") : t("ob.q2SubKid")}
@@ -137,7 +156,7 @@ export default function OnboardingPage() {
           </Step>
         )}
 
-        {step === 2 && (
+        {step === 3 && (
           <Step title={t("ob.q3Title")} sub={t("ob.q3Sub")}>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {[
@@ -180,7 +199,7 @@ export default function OnboardingPage() {
           </Step>
         )}
 
-        {step === 3 && (
+        {step === 4 && (
           <Step title={t("ob.q4Title")} sub={t("ob.q4Sub")}>
             <div className="space-y-3">
               {[

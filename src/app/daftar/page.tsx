@@ -14,7 +14,6 @@ export default function SignUpPage() {
   const t = useT();
   const router = useRouter();
   const { update } = useProfile();
-  const [name, setName] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
@@ -38,7 +37,8 @@ export default function SignUpPage() {
     setLoading(true);
 
     try {
-      const displayName = name.trim() || uname;
+      // Display name is asked during onboarding; default it to the username.
+      const displayName = uname;
       const syntheticEmail = usernameToEmail(uname);
       const { data, error } = await supabase.auth.signUp({
         email: syntheticEmail,
@@ -140,13 +140,6 @@ export default function SignUpPage() {
           </div>
 
           <form onSubmit={handleEmailSignUp} className="space-y-4">
-            <Field
-              label={t("auth.name")}
-              placeholder={t("auth.namePlaceholder")}
-              value={name}
-              onChange={setName}
-              autoComplete="nickname"
-            />
             <div>
               <Field
                 label={t("auth.username")}
