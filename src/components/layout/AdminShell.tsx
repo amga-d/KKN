@@ -7,7 +7,6 @@ import {
   ArrowRight,
   ArrowUpRight,
   BarChart3,
-  CheckCircle2,
   LayoutDashboard,
   Library,
   Loader2,
@@ -44,9 +43,8 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const t = useT();
   const router = useRouter();
   const pathname = usePathname();
-  const { user, profile, ready, signOut, update } = useProfile();
+  const { user, profile, ready, signOut } = useProfile();
   const [open, setOpen] = useState(false);
-  const [promoting, setPromoting] = useState(false);
 
   const items = NAV.map((n) => ({
     ...n,
@@ -99,7 +97,10 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  // 3. Authenticated but non-admin role: Allow granting admin role for owner/developer
+  // 3. Authenticated but not a verified operator: access is denied. Admin/mentor
+  //    rights can only be granted by an existing administrator (see the
+  //    protect_privileged_profile_fields trigger in supabase/schema.sql), never
+  //    self-assigned here.
   const isAdminOrMentor = profile.role === "admin" || profile.role === "mentor";
   if (!isAdminOrMentor) {
     return (
@@ -117,37 +118,17 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
           <div className="mt-5 space-y-3 text-sm leading-relaxed text-ink-soft">
             <p>
-              Akun <strong>{profile.email}</strong> ({profile.name}) terdaftar sebagai peserta belajar.
+              Akun <strong>{profile.name}</strong> tidak memiliki akses ke Panel Pengelola. Halaman
+              ini khusus untuk tim pengelola dan mentor yang terverifikasi.
             </p>
             <p>
-              Jika Anda adalah pemilik atau administrator platform, Anda dapat mengaktifkan hak akses
-              pengelola untuk akun ini.
+              Jika Anda seharusnya memiliki akses, hubungi administrator platform untuk mengaktifkan
+              peran pengelola pada akun Anda.
             </p>
           </div>
 
           <div className="mt-8 flex flex-col gap-2.5">
-            <Button
-              size="lg"
-              disabled={promoting}
-              onClick={async () => {
-                setPromoting(true);
-                update({ role: "admin" });
-                setPromoting(false);
-              }}
-            >
-              {promoting ? (
-                <>
-                  <Loader2 size={16} className="animate-spin" />
-                  Mengaktifkan...
-                </>
-              ) : (
-                <>
-                  <CheckCircle2 size={16} />
-                  Jadikan Akun Ini Admin
-                </>
-              )}
-            </Button>
-            <Link href="/belajar" className="btn btn-outline py-2.5 text-center text-sm">
+            <Link href="/belajar" className="btn btn-primary py-3 text-center text-sm">
               Kembali ke Aplikasi Belajar
             </Link>
           </div>

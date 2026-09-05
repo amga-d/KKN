@@ -99,6 +99,9 @@ language plpgsql
 security definer set search_path = public
 as $$
 begin
+  -- Role is ALWAYS 'learner' at signup. Never trust a role from client-supplied
+  -- signup metadata — that would be a privilege-escalation vector. Operator roles
+  -- are granted only by an existing admin (or directly in the database).
   insert into public.profiles (id, email, name, username, onboarded, role, status)
   values (
     new.id,
@@ -106,7 +109,7 @@ begin
     coalesce(new.raw_user_meta_data->>'name', split_part(new.email, '@', 1), 'Peserta Baru'),
     new.raw_user_meta_data->>'username',
     false,
-    coalesce(new.raw_user_meta_data->>'role', 'learner'),
+    'learner',
     'active'
   )
   on conflict (id) do update set
@@ -121,6 +124,51 @@ drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
   after insert on auth.users
   for each row execute procedure public.handle_new_user();
+
+-- Guard the privileged columns (role, status). The profiles UPDATE policy lets a
+-- learner write their own row (needed for XP/progress), so without this a learner
+-- could set their own role to 'admin' and open the admin console. This trigger
+-- forces role/status back to safe values for any authenticated caller who is not
+-- an admin — self-promotion is impossible, whether from the app or a raw API call.
+-- Callers with no auth.uid() (service_role / SQL editor / the signup trigger)
+-- are unaffected, so admins can still be provisioned directly in the database.
+create or replace function public.protect_privileged_profile_fields()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+declare
+  caller_is_admin boolean;
+begin
+  if auth.uid() is null then
+    return new;
+  end if;
+
+  select exists (
+    select 1 from public.profiles p
+    where p.id = (select auth.uid()) and p.role = 'admin'
+  ) into caller_is_admin;
+
+  if caller_is_admin then
+    return new;
+  end if;
+
+  if tg_op = 'INSERT' then
+    new.role := 'learner';
+    new.status := 'active';
+  else
+    new.role := old.role;
+    new.status := old.status;
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists protect_privileged_profile_fields on public.profiles;
+create trigger protect_privileged_profile_fields
+  before insert or update on public.profiles
+  for each row execute procedure public.protect_privileged_profile_fields();
 
 
 -- ============================================================================
