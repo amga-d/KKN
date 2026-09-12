@@ -5,7 +5,7 @@ Ngomong! is a bilingual English-learning platform for the community of Kalurahan
 - Children ages 6+ with a visual, game-based learning path
 - UMKM business owners with practical English for customer service, negotiation, pricing, and product storytelling
 
-The platform also includes an operator dashboard for content curation, learner management, announcements, feedback, and community reporting.
+The platform also includes an operator dashboard for content curation, learner management, announcements, feedback, and community reporting
 
 ## Product Overview
 
