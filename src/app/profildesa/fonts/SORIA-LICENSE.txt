@@ -1,0 +1,13 @@
+Soria — by Bydani (Dani), Copyright (c) 2016.
+
+The font file in this folder is used unmodified.
+
+The licence embedded in the font itself (name table, IDs 13/14) is
+Creative Commons Attribution-NoDerivatives 4.0 International:
+https://creativecommons.org/licenses/by-nd/4.0/
+- Attribution: credit is given on the /profildesa page.
+- NoDerivatives: do not edit, subset or convert this file; serve it as is.
+
+The package it was downloaded from (Font Squirrel) also ships the SIL Open
+Font License 1.1. Where the two differ, the stricter CC BY-ND terms above
+are the ones followed here.

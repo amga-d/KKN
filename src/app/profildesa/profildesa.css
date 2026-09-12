@@ -1,0 +1,302 @@
+/*
+ * Profil Desa Sardonoharjo — styles for /profildesa only.
+ * Every rule is scoped under .pd-root, so nothing here reaches the rest of
+ * the site, and nothing here reads the site's theme tokens.
+ *
+ * One DOM, two layouts:
+ *   under 768px   each A4 page reflows into a readable phone column
+ *   768px and up  each page is the exact A4 artboard, scaled with container
+ *                 units: one page per row, then two-page spreads from 1280px
+ *
+ * Artboard geometry is written in the PDF's own points (595 x 842) and turned
+ * into percentages and container units here, so positions stay exact at any size.
+ */
+
+.pd-root {
+  --pd-paper: #f5eedc;
+  --pd-ink: #172019;
+  --pd-accent: #b3462e;
+  --pd-tint: #ddb29d;      /* the accent at ~35% over the paper: panels, checkers */
+  --pd-desk: #e4dac2;      /* the surface the sheets sit on, tablet and up */
+  --pd-display: var(--font-pd-display), "Bodoni 72", Didot, Georgia, serif;
+  --pd-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --pd-italic: var(--font-pd-italic), var(--font-inter), ui-sans-serif, sans-serif;
+  --pd-hand: var(--font-pd-hand), "Segoe Print", cursive;
+
+  color-scheme: light;
+  min-height: 100dvh;
+  background: var(--pd-paper);
+  color: var(--pd-ink);
+  font-family: var(--pd-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+.pd-root *,
+.pd-root *::before,
+.pd-root *::after {
+  box-sizing: border-box;
+}
+
+/* ---------------------------------------------------------------- type */
+
+.pd-display {
+  font-family: var(--pd-display);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.pd-hand {
+  font-family: var(--pd-hand);
+  font-weight: 500;
+}
+.pd-it {
+  font-family: var(--pd-italic);
+  font-style: italic;
+}
+.pd-accent {
+  color: var(--pd-accent);
+}
+.pd-paper-ink {
+  color: var(--pd-paper);
+}
+
+/* Soria has no dash glyph; the designer's export draws "—" as a flat bar the
+   weight of Soria's thick strokes, so it is drawn here the same way. */
+.pd-dash {
+  display: inline-block;
+  width: 0.92em;
+  height: 0.075em;
+  margin-right: 0.22em;
+  vertical-align: 0.3em;
+  background: currentColor;
+}
+
+/* visually hidden, still read aloud (e.g. the real "—" behind .pd-dash) */
+.pd-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* --------------------------------------------------------------- sheet */
+
+.pd-book {
+  display: flex;
+  flex-direction: column;
+}
+.pd-spread {
+  display: flex;
+  flex-direction: column;
+}
+.pd-sheet {
+  position: relative;
+  overflow: hidden;
+  background: var(--pd-paper);
+}
+.pd-sheet img {
+  display: block;
+  max-width: none;
+}
+.pd-deco {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* the word layer sits over the art but must stay selectable */
+.pd-text {
+  pointer-events: auto;
+  white-space: pre;
+  user-select: text;
+}
+
+/* contents page, phone arrangement: entry, dotted leader, page number */
+.pd-toc {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.pd-toc li + li {
+  margin-top: 12px;
+}
+.pd-toc-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--pd-ink);
+  text-decoration: none;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.pd-toc-label {
+  flex: 0 1 auto;
+}
+.pd-toc-dots {
+  flex: 1 1 auto;
+  min-width: 18px;
+  border-bottom: 2px dotted rgba(23, 32, 25, 0.55);
+  transform: translateY(-4px);
+}
+.pd-toc-num {
+  flex: none;
+  font-weight: 700;
+  font-style: normal;
+}
+/* the booklet's two-row checkerboard band */
+.pd-checker {
+  height: 44px;
+  margin-inline: -22px;
+  background: conic-gradient(var(--pd-accent) 25%, transparent 0 50%, var(--pd-accent) 0 75%, transparent 0) 0 0 / 22px 22px;
+}
+
+.pd-credit {
+  margin: 0;
+  padding: 18px 22px 28px;
+  text-align: center;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: rgba(23, 32, 25, 0.55);
+}
+
+/* ------------------------------------------------------------ phones */
+
+@media (max-width: 767.98px) {
+  /* reflowed pages hide the artboard; display-type pages keep it (below) */
+  .pd-sheet:not([data-phone="art"]) .pd-d {
+    display: none !important;
+  }
+  .pd-sheet[data-phone="art"] .pd-m {
+    display: none !important;
+  }
+  .pd-sheet[data-phone="art"] {
+    width: 100%;
+    aspect-ratio: 595 / 842;
+    container-type: inline-size;
+  }
+  .pd-sheet[data-phone="art"] .pd-abs {
+    position: absolute;
+    left: var(--x);
+    top: var(--y);
+    width: var(--w);
+    height: var(--h, auto);
+  }
+  .pd-sheet:not([data-phone="art"]) {
+    padding: 40px 22px 44px;
+  }
+  .pd-flow > * + * {
+    margin-top: 16px;
+  }
+  .pd-flow > .pd-k-display + *,
+  .pd-flow > * + .pd-k-display {
+    margin-top: 22px;
+  }
+  .pd-k-display {
+    font-size: clamp(34px, calc(var(--fs-pt) * 0.55px), 64px);
+    line-height: 1.02;
+    font-weight: 400;
+    text-wrap: balance;
+  }
+  .pd-k-body {
+    font-size: 16px;
+    line-height: 1.6;
+    text-wrap: pretty;
+  }
+  .pd-k-small {
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .pd-k-hand {
+    font-size: 24px;
+    line-height: 1.2;
+  }
+  .pd-sheet + .pd-sheet,
+  .pd-spread + .pd-spread {
+    border-top: 1px solid rgba(23, 32, 25, 0.12);
+  }
+  .pd-flow > .pd-bleed:first-child {
+    margin-top: -40px;                 /* a photo that opens the page runs to the top edge */
+  }
+  .pd-bleed {
+    margin-inline: -22px;              /* full-width photos inside a padded page */
+  }
+  .pd-m-body {
+    font-size: 16px;
+    line-height: 1.6;
+    text-wrap: pretty;
+  }
+  .pd-m-body + .pd-m-body {
+    margin-top: 14px;
+  }
+}
+
+/* ----------------------------------------------- tablet and up: artboards */
+
+@media (min-width: 768px) {
+  .pd-root {
+    background: var(--pd-desk);
+  }
+  .pd-m {
+    display: none !important;          /* phone-only elements */
+  }
+  .pd-book {
+    align-items: center;
+    gap: 32px;
+    padding: 40px 32px 72px;
+  }
+  .pd-spread {
+    gap: 32px;
+  }
+  .pd-sheet {
+    width: min(100vw - 64px, 780px);
+    aspect-ratio: 595 / 842;
+    container-type: inline-size;
+    box-shadow:
+      0 1px 2px rgba(23, 32, 25, 0.08),
+      0 14px 34px -14px rgba(23, 32, 25, 0.3);
+  }
+  /* positioned in the PDF's points: --x/--y/--w/--h are percentages of the page */
+  .pd-abs {
+    position: absolute;
+    left: var(--x);
+    top: var(--y);
+    width: var(--w);
+    height: var(--h, auto);
+  }
+  /* type sized in points of the page, so it scales exactly with the sheet */
+  .pd-fs {
+    font-size: calc(var(--fs) * 100cqw / 595);
+    line-height: calc(var(--lh, var(--fs)) * 100cqw / 595);
+  }
+  .pd-just {
+    text-align: justify;
+  }
+}
+
+/* two-page spreads, like the booklet lying open */
+@media (min-width: 1280px) {
+  .pd-spread {
+    flex-direction: row;
+    gap: 0;
+  }
+  .pd-sheet {
+    width: min((100vw - 96px) / 2, 700px);
+  }
+  .pd-spread > .pd-sheet:first-child:not(:only-child) {
+    box-shadow:
+      inset -16px 0 20px -18px rgba(23, 32, 25, 0.35),
+      0 1px 2px rgba(23, 32, 25, 0.08),
+      0 14px 34px -14px rgba(23, 32, 25, 0.3);
+  }
+  .pd-spread > .pd-sheet:last-child:not(:only-child) {
+    box-shadow:
+      inset 16px 0 20px -18px rgba(23, 32, 25, 0.35),
+      0 1px 2px rgba(23, 32, 25, 0.08),
+      0 14px 34px -14px rgba(23, 32, 25, 0.3);
+  }
+}
