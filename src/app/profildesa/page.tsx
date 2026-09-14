@@ -6,6 +6,7 @@ import { PhoneContents } from "./_components/phone-contents";
 import { CoverCredits, PhoneApproval, PhoneTeam } from "./_components/phone-pages";
 import { Reader } from "./_components/reader";
 import { Sheet } from "./_components/sheet";
+import { PageZoom } from "./_components/zoom";
 
 /*
  * /profildesa — "Discovering The Hidden Gems of Sardonoharjo", the village
@@ -43,6 +44,7 @@ export default function ProfilDesaPage() {
     <main className="pd-book">
       <h1 className="pd-sr">Discovering The Hidden Gems of Sardonoharjo</h1>
       <Reader />
+      <PageZoom />
       <Hero />
 
       <div className="pd-cover">

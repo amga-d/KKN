@@ -124,7 +124,8 @@ export function FlipController() {
     let gestureTurned = false;
     let sum = 0;
     const onWheel = (e: WheelEvent) => {
-      if (!flipActive() || e.ctrlKey || document.querySelector(".pd-dialog[open]")) return;
+      // with a menu or the page reader open, the wheel belongs to them
+      if (!flipActive() || e.ctrlKey || document.querySelector("dialog[open]")) return;
       e.preventDefault();
       // the event's own time, not when it was handled: a busy frame must not split one swipe in two
       const now = e.timeStamp;
@@ -154,7 +155,7 @@ export function FlipController() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!flipActive() || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-      if (document.querySelector(".pd-dialog[open]")) return;
+      if (document.querySelector("dialog[open]")) return;
       const el = e.target instanceof HTMLElement ? e.target : null;
       if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
       if (e.key === "ArrowRight") {
@@ -189,7 +190,7 @@ export function FlipController() {
         <ChevronRight aria-hidden="true" />
       </button>
       <p className="pd-flip-hint" data-gone={turned ? "" : undefined} aria-hidden="true">
-        Gulir, atau tekan <kbd>→</kbd>, untuk membalik halaman
+        Gulir atau tekan <kbd>→</kbd> untuk membalik · klik halaman untuk memperbesar
       </p>
     </>
   );
