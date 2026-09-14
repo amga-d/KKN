@@ -1417,8 +1417,9 @@ html:has(.pd-dialog[open]) {
   /* ---- book view: the flipbook ---- */
 
   .pd-root[data-view="book"] {
-    /* one page: as tall as the screen allows below the bar, never so wide the spread overflows */
-    --pd-page-h: min(calc(100vh - 136px), calc((100vw - 208px) / 2 * 1.41513));
+    /* one page: as tall as the screen allows below the bar (a 12px margin above and below),
+       never so wide that the spread and its turn buttons (64px each side) overflow */
+    --pd-page-h: min(calc(100vh - 60px - 24px), calc((100vw - 144px) / 2 * 1.41513));
     --pd-page-w: calc(var(--pd-page-h) * 0.706651);
 
     .pd-book {
@@ -1431,6 +1432,9 @@ html:has(.pd-dialog[open]) {
     .pd-flip {
       position: relative;
       display: block;
+      /* full width: the book is centred in a column, and the stage clips to this box,
+         so anything beside the book (turn buttons, page edges) needs the room */
+      align-self: stretch;
       height: calc((var(--leaves) + 1) * 100vh);
     }
     .pd-stage {
@@ -1447,10 +1451,10 @@ html:has(.pd-dialog[open]) {
       display: block;
       width: calc(var(--pd-page-w) * 2);
       height: var(--pd-page-h);
-      /* the book lying on the desk */
+      /* the book lying on the desk; kept close, so it is not cut off by the screen edge */
       box-shadow:
-        0 2px 4px rgba(23, 32, 25, 0.08),
-        0 40px 80px -30px rgba(23, 32, 25, 0.45);
+        0 1px 3px rgba(23, 32, 25, 0.12),
+        0 10px 22px -8px rgba(23, 32, 25, 0.32);
     }
     /* page edges: the read pages pile up on the left, the rest on the right
        (their widths are set by the flip controller) */
@@ -1619,23 +1623,29 @@ html:has(.pd-dialog[open]) {
       height: 22px;
     }
     .pd-turn-prev {
-      left: calc(50% - var(--pd-page-w) - 80px);
+      left: calc(50% - var(--pd-page-w) - 64px);
     }
     .pd-turn-next {
-      left: calc(50% + var(--pd-page-w) + 28px);
+      left: calc(50% + var(--pd-page-w) + 12px);
     }
     .pd-flip-hint {
       position: absolute;
-      bottom: max(10px, calc((100vh - 60px - var(--pd-page-h)) / 2 - 30px));
+      /* sits on the open book until the first turn, then fades away */
+      bottom: calc((100vh - 60px - var(--pd-page-h)) / 2 + 22px);
       left: 50%;
       z-index: 70;
       display: block;
       margin: 0;
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: rgba(23, 32, 25, 0.86);
+      color: var(--pd-paper);
+      box-shadow: 0 8px 20px -10px rgba(23, 32, 25, 0.6);
       font-size: 13px;
       font-weight: 500;
       white-space: nowrap;
+      pointer-events: none;
       translate: -50% 0;
-      opacity: 0.6;
       transition: opacity 0.5s ease;
     }
     .pd-flip-hint[data-gone] {
@@ -1643,7 +1653,7 @@ html:has(.pd-dialog[open]) {
     }
     .pd-flip-hint kbd {
       padding: 1px 6px;
-      border: 1px solid rgba(23, 32, 25, 0.25);
+      border: 1px solid rgba(245, 238, 220, 0.4);
       border-radius: 4px;
       font: inherit;
     }

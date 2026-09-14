@@ -65,7 +65,9 @@ export function FlipController() {
       const i = Math.min(Math.floor(p), count - 1); // the leaf in motion
       const t = p - i; // how far it has turned, 0..1
       const lift = Math.sin(t * Math.PI); // 0 at rest, 1 standing upright
-      const perspective = Math.round(box.offsetWidth * 2.5); // about five page widths
+      // about seven page widths away: deep enough to read as 3D, shallow enough that a page
+      // standing upright stays close to the book's own height instead of spilling off screen
+      const perspective = Math.round(box.offsetWidth * 3.5);
       leaves.forEach((leaf, j) => {
         const turn = j < i ? 1 : j > i ? 0 : t;
         const off = j < i - 1 || j > i + 2;

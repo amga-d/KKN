@@ -16,6 +16,8 @@ import { sheetId } from "../_data/chapters";
  * The images load lazily on purpose: the section is display: none on phones
  * and tablets, and a lazy image that is never displayed is never downloaded.
  * On laptops the section is on screen at once, so they start immediately.
+ * (Next's development build suggests eager loading for the arch photo; that
+ * would make every phone download it for nothing.)
  */
 
 const STATS: [string, string][] = [
