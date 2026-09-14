@@ -9,6 +9,7 @@ export function PhonePhoto({
   bleed = false,
   className,
   position,
+  sizes = "100vw",
 }: {
   file: string;
   alt: string;
@@ -18,15 +19,16 @@ export function PhonePhoto({
   className?: string;
   /** object-position, to keep the subject in frame */
   position?: string;
+  sizes?: string;
 }) {
   return (
-    <div className={cn("relative", bleed && "pd-bleed", className)} style={{ aspectRatio: ratio }}>
+    <div className={cn("pd-photo relative", bleed && "pd-bleed", className)} style={{ aspectRatio: ratio }}>
       <Image
         src={`/profildesa/${file}`}
         alt={alt}
         fill
         unoptimized
-        sizes="100vw"
+        sizes={sizes}
         style={{ objectFit: "cover", objectPosition: position }}
       />
     </div>

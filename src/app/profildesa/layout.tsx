@@ -49,9 +49,24 @@ export const viewport: Viewport = {
   colorScheme: "light",
 };
 
+/**
+ * Picks the view before the first paint, so the page never flashes the wrong
+ * layout: phones always read the reflowed column; wider screens show the
+ * booklet unless the reader chose the reading column last time. The reading
+ * bar keeps it up to date afterwards (reader.tsx).
+ */
+const VIEW_BOOT = `(function(r){var v="book";try{if(matchMedia("(max-width: 767.98px)").matches||localStorage.getItem("pd-view")==="read")v="read"}catch(e){}r.setAttribute("data-view",v)})(document.currentScript.parentElement)`;
+
 export default function ProfilDesaLayout({ children }: { children: ReactNode }) {
   return (
-    <div lang="id" className={`pd-root ${soria.variable} ${caveat.variable} ${interItalic.variable}`}>
+    <div
+      lang="id"
+      data-view="book"
+      // the boot script below may change data-view before React hydrates
+      suppressHydrationWarning
+      className={`pd-root ${soria.variable} ${caveat.variable} ${interItalic.variable}`}
+    >
+      <script dangerouslySetInnerHTML={{ __html: VIEW_BOOT }} />
       {/* The site's dark theme paints <body>; keep this page's edges and
           overscroll paper-coloured too. Only present while this route is open. */}
       <style>{`html,body{background:#f5eedc!important;color-scheme:light}`}</style>

@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import Image from "next/image";
 import { ART, type ImgLayer } from "../_data/art";
+import { PHONE_MODE } from "../_data/phone";
 import { TEXT } from "../_data/text";
 import { PAGE_H, PAGE_W } from "./geom";
 import { PhoneFlow, TextArt } from "./text";
@@ -44,18 +45,19 @@ export function Sheet({
   children?: ReactNode;
 }) {
   const art = ART[n];
+  const phone = PHONE_MODE[n] ?? TEXT[n].phone;
   return (
     <section
       id={`halaman-${n}`}
       data-pd-page={n}
-      data-phone={TEXT[n].phone}
+      data-phone={phone}
       aria-label={label}
       className={cn("pd-sheet", className)}
       style={{ background: art.bg }}
     >
       <Artwork n={n} />
       <TextArt n={n} />
-      {TEXT[n].phone === "flow" && <PhoneFlow n={n} />}
+      {phone === "flow" && <PhoneFlow n={n} />}
       {children}
     </section>
   );
