@@ -1,7 +1,8 @@
 "use client";
 
 import { Fragment, useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowRight, ArrowUp, Check } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUp, Check, Download, ExternalLink, TriangleAlert } from "lucide-react";
+import Image from "next/image";
 import { Logo } from "@/components/layout/Logo";
 import { LangToggle, ThemeToggle } from "@/components/layout/Controls";
 import { PageSection } from "@/components/layout/PublicShell";
@@ -11,13 +12,18 @@ import { StarBurst, VillageLine } from "@/components/doodles/Sketches";
 import {
   BLUEPRINT_CADRES,
   BLUEPRINT_CLAIM,
+  BLUEPRINT_CURRICULUM_NOTE,
   BLUEPRINT_FLOW,
+  BLUEPRINT_GAP,
+  BLUEPRINT_GUIDE,
   BLUEPRINT_MISSIONS,
+  BLUEPRINT_MODELS,
   BLUEPRINT_PARTNERS,
+  BLUEPRINT_PATTERNS,
   BLUEPRINT_PERIODS,
-  BLUEPRINT_PRINCIPLES,
+  BLUEPRINT_REGIONS,
   BLUEPRINT_SEGMENTS,
-  BLUEPRINT_VENUES,
+  BLUEPRINT_TARGET,
   BLUEPRINT_VISION,
   BLUEPRINT_WHY_PARTNER,
 } from "@/lib/data/blueprint";
@@ -120,13 +126,20 @@ export default function KampungInggrisPage() {
                 {t("bp.sub")}
               </p>
 
-              <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-3 sm:mt-9">
+              <div className="mt-7 flex flex-wrap items-center gap-3 sm:mt-9">
                 <Button size="lg" onClick={() => scrollToSection("visi")}>
                   {t("bp.heroCta")}
                   <ArrowDown size={17} />
                 </Button>
-                <MonoLabel>{t("bp.heroNote")}</MonoLabel>
+                {/* the whole guide, straight away, for whoever came for the document */}
+                <a href={BLUEPRINT_GUIDE.href} download={BLUEPRINT_GUIDE.fileName} className="btn btn-outline px-7 py-4 text-base">
+                  <Download size={17} />
+                  {t("bp.heroDownload")}
+                </a>
               </div>
+              <MonoLabel className="mt-4 block">
+                {t("bp.heroNote")} · PDF {BLUEPRINT_GUIDE.pages} {t("bp.downloadPages")}, {BLUEPRINT_GUIDE.size}
+              </MonoLabel>
             </div>
 
             <HeroStats />
@@ -218,9 +231,36 @@ export default function KampungInggrisPage() {
                 </h3>
                 <p className="label-mono mt-2 text-forest/60">{s.who[lang]}</p>
                 <p className="mt-4 text-[15px] leading-relaxed text-forest/85 sm:mt-5">{s.goal[lang]}</p>
+
+                {s.curriculum && (
+                  <dl className="mt-6 grid gap-4 border-t border-dashed border-forest/30 pt-5">
+                    <div>
+                      <dt className="label-mono text-forest/60">{t("bp.curriculumCore")}</dt>
+                      <dd className="mt-2.5 flex flex-wrap gap-1.5">
+                        {s.curriculum.core.map((topic) => (
+                          <span
+                            key={topic}
+                            className="rounded-full border border-forest/40 bg-cream/70 px-2.5 py-1 text-[13px] leading-tight font-medium text-forest"
+                          >
+                            {topic}
+                          </span>
+                        ))}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="label-mono text-forest/60">{t("bp.curriculumMethod")}</dt>
+                      <dd className="mt-1.5 text-[14px] leading-relaxed text-forest/85">{s.curriculum.method[lang]}</dd>
+                    </div>
+                  </dl>
+                )}
               </Sticky>
             ))}
           </ul>
+
+          <p className="mt-6 flex max-w-3xl gap-2.5 text-[14px] leading-relaxed text-ink-soft sm:mt-7">
+            <TriangleAlert size={16} className="mt-0.5 flex-none text-ink-faint" aria-hidden="true" />
+            {BLUEPRINT_CURRICULUM_NOTE[lang]}
+          </p>
 
           <div className="mt-9 border-t border-dashed border-edge pt-7 sm:mt-10 sm:pt-8">
             <MonoLabel>{t("bp.segmentNext")}</MonoLabel>
@@ -228,11 +268,12 @@ export default function KampungInggrisPage() {
               {PLANNED.map((s) => (
                 <li
                   key={s.program}
-                  className="flex min-h-11 items-center gap-2.5 rounded-full border border-edge bg-paper px-4 py-2.5 sm:gap-3"
+                  className="flex min-h-11 flex-wrap items-center gap-x-2.5 gap-y-1 rounded-full border border-edge bg-paper px-4 py-2.5 sm:gap-x-3"
                 >
                   <Pictogram name={s.picto} className="h-5 w-5 flex-none text-ink-soft" />
                   <span className="text-[14px] font-medium">{s.program}</span>
                   <span className="label-mono text-ink-faint">{s.who[lang]}</span>
+                  <span className="label-mono rounded-full bg-paper-2 px-2 py-0.5 text-ink-soft">{s.stage[lang]}</span>
                 </li>
               ))}
             </ul>
@@ -247,35 +288,99 @@ export default function KampungInggrisPage() {
             <VillageMap />
 
             <ol>
-              {BLUEPRINT_VENUES.map((v, i) => (
+              {BLUEPRINT_REGIONS.map((r, i) => (
                 <li
-                  key={v.name}
-                  id={`venue-${i + 1}`}
+                  key={r.name}
+                  id={`wilayah-${i + 1}`}
                   className={cn(
-                    "flex gap-4 border-t border-edge py-5 first:border-t-0 first:pt-0",
+                    "flex gap-4 border-t border-edge py-4 first:border-t-0 first:pt-0",
                     ANCHOR_OFFSET,
                   )}
                 >
                   <span
                     className={cn(
                       "grid h-9 w-9 flex-none place-items-center rounded-full border border-forest font-display text-[15px] font-extrabold",
-                      ON_ACCENT[v.accent],
+                      ON_ACCENT[r.accent],
                     )}
                   >
                     {i + 1}
                   </span>
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-baseline gap-x-3">
-                      <h3 className="font-display text-lg leading-tight font-extrabold tracking-[0.01em]">
-                        {v.name}
-                      </h3>
-                      <span className="label-mono text-ink-faint">{v.kind[lang]}</span>
+                      <h3 className="font-display text-lg leading-tight font-extrabold tracking-[0.01em]">{r.name}</h3>
+                      <span className="label-mono text-ink-faint">
+                        {t("bp.regionUnit")} {r.unit}
+                      </span>
                     </div>
-                    <p className="mt-2 text-[14px] leading-relaxed text-ink-soft">{v.role[lang]}</p>
+                    <dl className="mt-1.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-[14px] leading-relaxed">
+                      <dt className="label-mono pt-[3px] text-ink-faint">{t("bp.regionPotential")}</dt>
+                      <dd className="text-ink-soft">{r.potential[lang]}</dd>
+                      <dt className="label-mono pt-[3px] text-ink-faint">{t("bp.regionProblem")}</dt>
+                      <dd className="text-ink-soft">{r.problem[lang]}</dd>
+                    </dl>
                   </div>
                 </li>
               ))}
             </ol>
+          </div>
+
+          {/* what the six unit reports keep finding, side by side */}
+          <div className="mt-10 border-t border-dashed border-edge pt-7 sm:mt-12 sm:pt-8">
+            <MonoLabel>{t("bp.patternTitle")}</MonoLabel>
+            <div className="mt-5 grid gap-5 md:grid-cols-2 md:gap-6">
+              {(
+                [
+                  ["bp.patternStrengths", BLUEPRINT_PATTERNS.strengths, "mint", "+"],
+                  ["bp.patternProblems", BLUEPRINT_PATTERNS.problems, "blush", "−"],
+                ] as const
+              ).map(([key, items, accent, mark]) => (
+                <div key={key} className="paper-card p-5 sm:p-6">
+                  <p className="d-sm">{t(key)}</p>
+                  <ul className="mt-4 grid gap-2.5">
+                    {items.map((item) => (
+                      <li key={item.id} className="flex gap-3 text-[15px] leading-relaxed">
+                        <span
+                          aria-hidden="true"
+                          className={cn(
+                            "mt-[3px] grid h-5 w-5 flex-none place-items-center rounded-full border border-forest font-display text-[13px] leading-none font-extrabold",
+                            ON_ACCENT[accent],
+                          )}
+                        >
+                          {mark}
+                        </span>
+                        <span>{item[lang]}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="mt-10 sm:mt-12">
+            <MonoLabel>{t("bp.modelTitle")}</MonoLabel>
+            <ul className="mt-5 grid gap-5 md:grid-cols-2 md:gap-6">
+              {BLUEPRINT_MODELS.map((m, i) => (
+                <Sticky
+                  as="li"
+                  key={m.place}
+                  accent={m.accent}
+                  rotate={tilt(i, 0.5)}
+                  className="card-lift flex gap-4 p-5 sm:gap-5 sm:p-7"
+                >
+                  <span className="grid h-12 w-12 flex-none place-items-center rounded-2xl border border-forest bg-cream text-forest">
+                    <Pictogram name={m.picto} className="h-7 w-7" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="label-mono text-forest/60">{m.place}</p>
+                    <h3 className="font-display mt-1.5 text-xl leading-tight font-extrabold tracking-[0.01em]">
+                      {m.name[lang]}
+                    </h3>
+                    <p className="mt-2.5 text-[14px] leading-relaxed text-forest/85">{m.body[lang]}</p>
+                  </div>
+                </Sticky>
+              ))}
+            </ul>
           </div>
         </PageSection>
 
@@ -391,40 +496,113 @@ export default function KampungInggrisPage() {
               </Fragment>
             ))}
           </div>
+
+          <div className="mt-8 grid gap-4 sm:mt-10 lg:grid-cols-2 lg:gap-6">
+            <Sticky accent="yellow" rotate="-0.3" className="flex gap-4 p-5 sm:p-6">
+              <span className="grid h-11 w-11 flex-none place-items-center rounded-xl border border-forest bg-cream text-forest">
+                <Pictogram name="star" className="h-6 w-6" />
+              </span>
+              <p className="text-[15px] leading-relaxed text-forest">{BLUEPRINT_TARGET[lang]}</p>
+            </Sticky>
+            <div className="flex gap-4 rounded-[var(--radius-card)] border border-dashed border-ink/40 p-5 sm:p-6">
+              <span className="grid h-11 w-11 flex-none place-items-center rounded-xl border border-ink/30 text-ink">
+                <TriangleAlert size={20} aria-hidden="true" />
+              </span>
+              <div>
+                <p className="label-mono text-ink-faint">{t("bp.gapLabel")}</p>
+                <p className="mt-1.5 text-[15px] leading-relaxed">{BLUEPRINT_GAP[lang]}</p>
+              </div>
+            </div>
+          </div>
         </PageSection>
 
-        {/* ======================= partners + close ======================= */}
+        {/* ============================ partners ============================ */}
         <PageSection tone="raised">
           <MonoLabel>{t("bp.partnerTitle")}</MonoLabel>
-          <p className="mt-4 max-w-2xl text-[15px] leading-relaxed text-ink-soft sm:text-[17px]">
+          <p className="mt-4 max-w-3xl text-[15px] leading-relaxed text-ink-soft sm:text-[17px]">
             {BLUEPRINT_WHY_PARTNER[lang]}
           </p>
 
-          <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <ul className="mt-8 grid gap-4 md:grid-cols-3">
             {BLUEPRINT_PARTNERS.map((p) => (
-              <li key={p.name} className="paper-card flex min-w-0 flex-col p-5">
+              <li key={p.name} className="paper-card flex min-w-0 flex-col p-5 sm:p-6">
                 <p className="label-mono text-ink-faint">{p.role[lang]}</p>
-                <p className="font-display mt-2 text-lg leading-tight font-extrabold tracking-[0.01em] hyphens-auto">
+                <p className="font-display mt-2 text-xl leading-tight font-extrabold tracking-[0.01em] hyphens-auto">
                   {p.name}
                 </p>
                 <p className="mt-3 text-[14px] leading-relaxed text-ink-soft">{p.gives[lang]}</p>
               </li>
             ))}
           </ul>
+        </PageSection>
 
-          <div className="mt-10 border-t border-dashed border-edge pt-7">
-            <MonoLabel>{t("bp.principleTitle")}</MonoLabel>
-            <ul className="mt-5 grid gap-x-8 gap-y-4 sm:grid-cols-2">
-              {BLUEPRINT_PRINCIPLES.map((p) => (
-                <li key={p.name} className="flex gap-3">
-                  <Check size={16} strokeWidth={3} className="mt-1 flex-none text-ink-faint" />
-                  <p className="text-[15px] leading-relaxed">
-                    <span className="font-display font-extrabold tracking-[0.01em]">{p.name}</span>
-                    <span className="text-ink-soft"> — {p.body[lang]}</span>
-                  </p>
-                </li>
-              ))}
-            </ul>
+        {/* ============================ the guide ============================ */}
+        <PageSection id="unduh" className={ANCHOR_OFFSET}>
+          <div className="grid items-center gap-10 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:gap-14">
+            <a
+              href={BLUEPRINT_GUIDE.href}
+              target="_blank"
+              rel="noopener"
+              className="group relative mx-auto block w-[min(calc(100%-1.5rem),340px)] md:mx-0 md:w-full md:max-w-[380px]"
+              aria-label={`${t("bp.downloadOpen")}: ${t("bp.downloadCoverAlt")}`}
+            >
+              {/* a second sheet peeking out behind the cover */}
+              <span
+                aria-hidden="true"
+                className="absolute inset-0 translate-x-3 translate-y-3 rotate-[2.5deg] rounded-md border border-edge bg-paper-2"
+              />
+              <Image
+                src={BLUEPRINT_GUIDE.cover}
+                alt={t("bp.downloadCoverAlt")}
+                width={720}
+                height={1024}
+                unoptimized
+                className="relative h-auto w-full -rotate-[1.5deg] rounded-md border border-edge shadow-[0_28px_60px_-28px_rgba(26,51,0,0.55)] transition-transform duration-300 group-hover:-translate-y-1 group-hover:rotate-0"
+              />
+            </a>
+
+            <div>
+              <Tag accent="yellow">{t("bp.downloadKicker")}</Tag>
+              <h2 className="d-md mt-5 text-balance">{t("bp.downloadTitle")}</h2>
+              <p className="mt-4 max-w-xl text-[16px] leading-relaxed text-ink-soft sm:text-[17px]">{t("bp.downloadSub")}</p>
+
+              <p className="label-mono mt-5 flex flex-wrap gap-x-3 gap-y-1 text-ink-faint">
+                <span>PDF</span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  {BLUEPRINT_GUIDE.pages} {t("bp.downloadPages")}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>A5</span>
+                <span aria-hidden="true">·</span>
+                <span>{BLUEPRINT_GUIDE.size}</span>
+                <span aria-hidden="true">·</span>
+                <span>{BLUEPRINT_GUIDE.edition[lang]}</span>
+              </p>
+
+              <div className="mt-6 border-t border-dashed border-edge pt-5">
+                <MonoLabel>{t("bp.downloadContents")}</MonoLabel>
+                <ol className="mt-3 grid gap-x-8 gap-y-1.5 text-[14px] leading-snug sm:grid-cols-2">
+                  {BLUEPRINT_GUIDE.chapters.map((title, i) => (
+                    <li key={title} className="flex gap-2.5">
+                      <span className="font-display w-4 flex-none text-right font-extrabold text-ink-faint">{i + 1}</span>
+                      <span>{title}</span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+
+              <div className="mt-7 flex flex-wrap gap-3">
+                <a href={BLUEPRINT_GUIDE.href} download={BLUEPRINT_GUIDE.fileName} className="btn btn-primary px-7 py-4 text-base">
+                  <Download size={17} />
+                  {t("bp.downloadButton")}
+                </a>
+                <a href={BLUEPRINT_GUIDE.href} target="_blank" rel="noopener" className="btn btn-outline px-7 py-4 text-base">
+                  <ExternalLink size={17} />
+                  {t("bp.downloadOpen")}
+                </a>
+              </div>
+            </div>
           </div>
         </PageSection>
 
@@ -567,6 +745,15 @@ function ProfileHeader() {
           </ul>
 
           <div className="flex items-center gap-2 lg:ml-3">
+            <a
+              href={BLUEPRINT_GUIDE.href}
+              download={BLUEPRINT_GUIDE.fileName}
+              aria-label={t("bp.heroDownload")}
+              className="inline-flex h-10 min-w-10 items-center justify-center gap-2 rounded-lg border border-forest bg-yellow px-2.5 text-sm font-semibold text-forest transition-transform hover:-translate-y-px sm:px-3"
+            >
+              <Download size={16} aria-hidden="true" />
+              <span className="hidden sm:inline">{t("bp.navDownload")}</span>
+            </a>
             <LangToggle />
             <ThemeToggle />
           </div>
@@ -625,7 +812,7 @@ function Head({ n, label, title, sub }: { n: string; label: string; title: strin
 /** The programme in three numbers, shared by both hero treatments. */
 const FACTS: { n: number; key: StringKey; accent: Accent; picto: PictoName }[] = [
   { n: LIVE.length, key: "bp.factSegments", accent: "yellow", picto: "book" },
-  { n: BLUEPRINT_VENUES.length, key: "bp.factVenues", accent: "mint", picto: "road" },
+  { n: BLUEPRINT_REGIONS.length, key: "bp.factVenues", accent: "mint", picto: "road" },
   { n: BLUEPRINT_PERIODS.length, key: "bp.factPeriods", accent: "teal", picto: "calendar" },
 ];
 
@@ -692,14 +879,14 @@ function HeroNotes() {
 }
 
 /**
- * A drawn map of the kalurahan with the five activity points pinned on it.
- * Hand-drawn monoline, same as the site's other sketches — the roads and river
- * are schematic, not survey-accurate; the point is showing that the programme
- * lives in places that already exist rather than in a new building.
+ * A drawn map of the kalurahan with the six unit areas pinned on it.
+ * Hand-drawn monoline, same as the site's other sketches — the roads, river and
+ * pin positions are schematic, not survey-accurate; the point is showing that
+ * the programme grows across the padukuhan rather than in one building.
  *
  * Two drawings, because the scene cannot be both. Wide screens get the
  * landscape one; phones get a portrait one, where the extra height buys room
- * to write each venue's name under its pin instead of leaving five numbers
+ * to write each area's name under its pin instead of leaving six numbers
  * the reader has to match against a list.
  */
 function VillageMap() {
@@ -803,8 +990,8 @@ function VillageMap() {
           <circle cx="712" cy="482" r="13" />
         </g>
 
-        {/* the five pins, coloured to match the numbered list beside the map */}
-        {BLUEPRINT_VENUES.map((v, i) => (
+        {/* the six unit areas, coloured to match the numbered list beside the map */}
+        {BLUEPRINT_REGIONS.map((v, i) => (
           <g key={v.name}>
             <path d={`M${v.pin.x} ${v.pin.y + 42}l-10-17h20z`} className="fill-forest" stroke="none" />
             <circle
@@ -854,7 +1041,7 @@ function VillageMap() {
 /**
  * The phone map. Same village, stood upright: a portrait frame gives each pin
  * a line of its own, so the names sit under the pins and tapping one jumps to
- * that venue in the list below.
+ * that area in the list below.
  */
 function VillageMapPortrait() {
   const t = useT();
@@ -870,17 +1057,17 @@ function VillageMapPortrait() {
       role="img"
       aria-label={t("bp.mapAlt")}
     >
-      {/* fields */}
+      {/* fields, in the gaps between the pins */}
       <g className="fill-mint" opacity="0.5" stroke="none">
-        <path d="M26 206l92-7 7 58-90 7z" />
-        <path d="M238 286l88-7 7 56-86 7z" />
+        <path d="M236 96l80-6 6 44-78 6z" />
+        <path d="M30 330l76-6 6 44-74 6z" />
       </g>
       <g className="text-forest" opacity="0.3" strokeWidth="1.4">
         {[0, 1, 2].map((r) => (
-          <path key={`pa-${r}`} d={`M36 ${222 + r * 16}h80`} />
+          <path key={`pa-${r}`} d={`M244 ${106 + r * 12}h70`} />
         ))}
         {[0, 1, 2].map((r) => (
-          <path key={`pb-${r}`} d={`M248 ${302 + r * 16}h76`} />
+          <path key={`pb-${r}`} d={`M38 ${340 + r * 12}h68`} />
         ))}
       </g>
 
@@ -920,23 +1107,23 @@ function VillageMapPortrait() {
 
       {/* a few buildings so it reads as a village, not a diagram */}
       <g strokeWidth="2.2" opacity="0.5">
-        <path d="M30 246l14-12 14 12v20H30z" />
-        <path d="M292 260l14-12 14 12v20h-28z" />
+        <path d="M292 262l14-12 14 12v20h-28z" />
+        <path d="M34 520l14-12 14 12v20H34z" />
         {/* mosque */}
-        <path d="M258 580v-30h48v30z" />
-        <path d="M266 550a16 16 0 0 1 32 0" />
-        <path d="M282 534v-9" />
-        <path d="M252 580h60" />
+        <path d="M58 596v-28h44v28z" />
+        <path d="M65 568a15 15 0 0 1 30 0" />
+        <path d="M80 553v-8" />
+        <path d="M52 596h56" />
         {/* trees */}
-        <path d="M34 566v-11" />
-        <circle cx="34" cy="546" r="10" />
-        <path d="M330 196v-11" />
-        <circle cx="330" cy="176" r="10" />
+        <path d="M322 438v-11" />
+        <circle cx="322" cy="418" r="10" />
+        <path d="M40 220v-11" />
+        <circle cx="40" cy="200" r="10" />
       </g>
 
-      {/* the five pins, each with its name written underneath */}
-      {BLUEPRINT_VENUES.map((v, i) => (
-        <a key={v.name} href={`#venue-${i + 1}`} aria-label={v.name}>
+      {/* the six unit areas, each with its name written underneath */}
+      {BLUEPRINT_REGIONS.map((v, i) => (
+        <a key={v.name} href={`#wilayah-${i + 1}`} aria-label={v.name}>
           <path d={`M${v.pinSm.x} ${v.pinSm.y + 32}l-8-13h16z`} className="fill-forest" stroke="none" />
           <circle
             cx={v.pinSm.x}
@@ -976,7 +1163,7 @@ function VillageMapPortrait() {
       ))}
 
       {/* compass */}
-      <g transform="translate(316 116)" strokeWidth="2.2" opacity="0.45">
+      <g transform="translate(316 580)" strokeWidth="2.2" opacity="0.45">
         <circle r="16" />
         <path d="M0 -10l5 12-5-3-5 3z" fill="currentColor" stroke="none" />
         <path d="M0 6v6" />
