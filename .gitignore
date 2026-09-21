@@ -39,11 +39,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
-
-README.md
-
-# claude / ai files
-CLAUDE.md
-AGENTS.md
-.claude/
-.claude*
+# design source files — not part of the website, never deployed
+/design/
+/poster/

@@ -8,11 +8,12 @@ import { AuthShell, GoogleButton } from "@/components/layout/AuthShell";
 import { Button } from "@/components/ui/kit";
 import { useT } from "@/lib/providers";
 import { createClient } from "@/utils/supabase/client";
+import { identifierToEmail } from "@/utils/auth/username";
 
 export default function SignInPage() {
   const t = useT();
   const router = useRouter();
-  const [email, setEmail] = useState("");
+  const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -22,13 +23,13 @@ export default function SignInPage() {
 
   async function handleEmailSignIn(e: FormEvent) {
     e.preventDefault();
-    if (!email || !password) return;
+    if (!identifier || !password) return;
     setErrorMsg(null);
     setLoading(true);
 
     try {
       const { data: authData, error } = await supabase.auth.signInWithPassword({
-        email: email.trim(),
+        email: identifierToEmail(identifier),
         password,
       });
 
@@ -100,18 +101,20 @@ export default function SignInPage() {
 
       <form onSubmit={handleEmailSignIn} className="space-y-4">
         <div>
-          <label className="label-mono mb-1.5 block text-ink-faint" htmlFor="email">
-            {t("auth.email")}
+          <label className="label-mono mb-1.5 block text-ink-faint" htmlFor="identifier">
+            {t("auth.identifier")}
           </label>
           <input
-            id="email"
-            type="email"
+            id="identifier"
+            type="text"
             required
             className="field"
-            placeholder={t("auth.emailPlaceholder")}
-            value={email}
-            autoComplete="email"
-            onChange={(e) => setEmail(e.target.value)}
+            placeholder={t("auth.identifierPlaceholder")}
+            value={identifier}
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            onChange={(e) => setIdentifier(e.target.value)}
           />
         </div>
 

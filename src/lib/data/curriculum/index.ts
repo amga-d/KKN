@@ -109,6 +109,34 @@ export function curriculumStats() {
    Placement test — one shared test that decides which level to open
    -------------------------------------------------------------------------- */
 
+/**
+ * Build a placement test by drawing random questions from a specific level's
+ * own quizzes, so every attempt is different instead of the old fixed set.
+ * Falls back to the curated LEVEL_TEST when a level has no quiz questions yet
+ * (e.g. an empty or fully-drafted level).
+ */
+export function buildPlacementTest(track: Track, levelIndex: number, count = 6): Question[] {
+  const level = CURRICULUM[track][levelIndex];
+  const pool: Question[] = [];
+  if (level) {
+    for (const stage of level.stages) {
+      for (const item of stage.items) {
+        if (item.questions?.length) pool.push(...item.questions);
+      }
+    }
+  }
+
+  const source = pool.length > 0 ? pool : LEVEL_TEST[track];
+
+  // Fisher–Yates shuffle, then take up to `count` (never more than exist).
+  const shuffled = [...source];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  return shuffled.slice(0, Math.min(count, shuffled.length));
+}
+
 export const LEVEL_TEST: Record<Track, Question[]> = {
   kids: [
     { type: "picture", picto: "cat", options: ["dog", "cat", "cow", "bird"], answer: "cat" },

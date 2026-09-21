@@ -53,9 +53,33 @@ export function useT() {
 
 export type Track = "kids" | "umkm";
 
+/**
+ * The slice of progression that belongs to a single track. The learner's
+ * ACTIVE track lives in the flat `Profile` fields (so the leaderboard and admin
+ * dashboards keep reading `xp`/`track` unchanged); every OTHER track the learner
+ * has touched is stashed in `Profile.trackData`. Switching tracks snapshots the
+ * flat fields here and swaps in the saved slice — so progress is never lost.
+ *
+ * Deliberately excludes `badges` and `streak`: those are account-wide and shared
+ * across both tracks.
+ */
+export interface TrackProgress {
+  ageBand: string;
+  bizType: string;
+  dailyGoal: number;
+  levelIndex: number;
+  unlockedLevels: number[];
+  xp: number;
+  completed: string[];
+  bestScores: Record<string, number>;
+  weekXp: number[];
+}
+
 export interface Profile {
   name: string;
   email: string;
+  /** Set for emailless (username + password) accounts; empty otherwise. */
+  username: string;
   track: Track;
   ageBand: string;
   bizType: string;
@@ -68,6 +92,8 @@ export interface Profile {
   badges: string[];
   bestScores: Record<string, number>;
   weekXp: number[];
+  /** Saved progression for the tracks that are NOT currently active. */
+  trackData: Partial<Record<Track, TrackProgress>>;
   joinedAt: string;
   onboarded: boolean;
   role?: "learner" | "mentor" | "admin";
@@ -75,9 +101,25 @@ export interface Profile {
   dusun?: string;
 }
 
+/** Fresh progression for a track the learner is opening for the first time. */
+export function freshTrackProgress(track: Track): TrackProgress {
+  return {
+    ageBand: track === "kids" ? "ob.age1" : "",
+    bizType: track === "umkm" ? "ob.biz1" : "",
+    dailyGoal: 10,
+    levelIndex: 0,
+    unlockedLevels: [0],
+    xp: 0,
+    completed: [],
+    bestScores: {},
+    weekXp: [0, 0, 0, 0, 0, 0, 0],
+  };
+}
+
 export const DEFAULT_PROFILE: Profile = {
   name: "",
   email: "",
+  username: "",
   track: "kids",
   ageBand: "ob.age1",
   bizType: "",
@@ -90,6 +132,7 @@ export const DEFAULT_PROFILE: Profile = {
   badges: [],
   bestScores: {},
   weekXp: [0, 0, 0, 0, 0, 0, 0],
+  trackData: {},
   joinedAt: new Date().toISOString().slice(0, 10),
   onboarded: false,
   role: "learner",
@@ -102,6 +145,7 @@ interface ProfileCtxValue {
   ready: boolean;
   user: User | null;
   update: (patch: Partial<Profile>) => void;
+  switchTrack: (track: Track) => void;
   completeItem: (id: string, xp: number) => void;
   isDone: (id: string) => boolean;
   recordScore: (gameId: string, score: number) => void;
@@ -115,6 +159,7 @@ const ProfileCtx = createContext<ProfileCtxValue>({
   ready: false,
   user: null,
   update: () => {},
+  switchTrack: () => {},
   completeItem: () => {},
   isDone: () => false,
   recordScore: () => {},
@@ -140,6 +185,7 @@ function dbToProfile(row: Record<string, unknown>, fallback: Profile): Profile {
   return {
     name: typeof row.name === "string" ? row.name : fallback.name,
     email: typeof row.email === "string" ? row.email : fallback.email,
+    username: typeof row.username === "string" ? row.username : fallback.username,
     track: row.track === "umkm" ? "umkm" : "kids",
     ageBand: typeof row.age_band === "string" ? row.age_band : fallback.ageBand,
     bizType: typeof row.biz_type === "string" ? row.biz_type : fallback.bizType,
@@ -157,6 +203,10 @@ function dbToProfile(row: Record<string, unknown>, fallback: Profile): Profile {
         ? (row.best_scores as Record<string, number>)
         : fallback.bestScores,
     weekXp: Array.isArray(row.week_xp) ? (row.week_xp as number[]) : fallback.weekXp,
+    trackData:
+      row.track_data && typeof row.track_data === "object" && !Array.isArray(row.track_data)
+        ? (row.track_data as Partial<Record<Track, TrackProgress>>)
+        : fallback.trackData ?? {},
     joinedAt:
       typeof row.joined_at === "string"
         ? row.joined_at.slice(0, 10)
@@ -172,6 +222,9 @@ function profileToDb(p: Profile) {
   return {
     name: p.name,
     email: p.email,
+    // Empty username maps to NULL so it doesn't collide with the unique index
+    // (Postgres treats NULLs as distinct; multiple email/Google users are fine).
+    username: p.username ? p.username : null,
     track: p.track,
     age_band: p.ageBand,
     biz_type: p.bizType,
@@ -184,6 +237,7 @@ function profileToDb(p: Profile) {
     badges: p.badges,
     best_scores: p.bestScores,
     week_xp: p.weekXp,
+    track_data: p.trackData ?? {},
     onboarded: p.onboarded,
     role: p.role ?? "learner",
     status: p.status ?? "active",
@@ -383,6 +437,54 @@ export function Providers({ children }: { children: ReactNode }) {
     [syncToSupabase],
   );
 
+  // Swap the active track while preserving each track's own progression.
+  // The current flat fields are snapshotted into trackData[oldTrack]; the target
+  // track's saved slice (or a fresh one) is loaded into the flat fields. Badges
+  // and streak stay untouched — they are account-wide.
+  const switchTrack = useCallback(
+    (next: Track) => {
+      setProfile((prev) => {
+        if (prev.track === next) return prev;
+
+        const snapshot: TrackProgress = {
+          ageBand: prev.ageBand,
+          bizType: prev.bizType,
+          dailyGoal: prev.dailyGoal,
+          levelIndex: prev.levelIndex,
+          unlockedLevels: prev.unlockedLevels,
+          xp: prev.xp,
+          completed: prev.completed,
+          bestScores: prev.bestScores,
+          weekXp: prev.weekXp,
+        };
+
+        const incoming = prev.trackData?.[next] ?? freshTrackProgress(next);
+
+        const nextProfile: Profile = {
+          ...prev,
+          track: next,
+          ageBand: incoming.ageBand,
+          bizType: incoming.bizType,
+          dailyGoal: incoming.dailyGoal,
+          levelIndex: incoming.levelIndex,
+          unlockedLevels: incoming.unlockedLevels,
+          xp: incoming.xp,
+          completed: incoming.completed,
+          bestScores: incoming.bestScores,
+          weekXp: incoming.weekXp,
+          trackData: { ...prev.trackData, [prev.track]: snapshot },
+        };
+
+        try {
+          localStorage.setItem(KEY_PROFILE, JSON.stringify(nextProfile));
+        } catch {}
+        syncToSupabase(nextProfile);
+        return nextProfile;
+      });
+    },
+    [syncToSupabase],
+  );
+
   const completeItem = useCallback(
     (itemId: string, xp: number) => {
       setProfile((prev) => {
@@ -468,6 +570,7 @@ export function Providers({ children }: { children: ReactNode }) {
       ready,
       user,
       update,
+      switchTrack,
       completeItem,
       isDone,
       recordScore,
@@ -475,7 +578,7 @@ export function Providers({ children }: { children: ReactNode }) {
       reset,
       signOut,
     }),
-    [profile, ready, user, update, completeItem, isDone, recordScore, awardBadge, reset, signOut],
+    [profile, ready, user, update, switchTrack, completeItem, isDone, recordScore, awardBadge, reset, signOut],
   );
 
   return (

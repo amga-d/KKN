@@ -8,13 +8,13 @@ import { AuthShell, GoogleButton } from "@/components/layout/AuthShell";
 import { Button } from "@/components/ui/kit";
 import { useProfile, useT } from "@/lib/providers";
 import { createClient } from "@/utils/supabase/client";
+import { isValidUsername, normalizeUsername, usernameToEmail } from "@/utils/auth/username";
 
 export default function SignUpPage() {
   const t = useT();
   const router = useRouter();
   const { update } = useProfile();
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -25,36 +25,51 @@ export default function SignUpPage() {
 
   async function handleEmailSignUp(e: FormEvent) {
     e.preventDefault();
-    if (!email || !password) return;
+    if (!username || !password) return;
+
+    const uname = normalizeUsername(username);
+    if (!isValidUsername(uname)) {
+      setErrorMsg(t("auth.usernameInvalid"));
+      return;
+    }
+
     setErrorMsg(null);
     setLoading(true);
 
     try {
-      const displayName = name.trim() || email.trim().split("@")[0] || "Peserta";
+      // Display name is asked during onboarding; default it to the username.
+      const displayName = uname;
+      const syntheticEmail = usernameToEmail(uname);
       const { data, error } = await supabase.auth.signUp({
-        email: email.trim(),
+        email: syntheticEmail,
         password,
         options: {
           data: {
             name: displayName,
+            username: uname,
           },
           emailRedirectTo: `${window.location.origin}/auth/callback`,
         },
       });
 
       if (error) {
-        setErrorMsg(error.message);
+        // Supabase reports a duplicate account generically; surface it as a
+        // "username taken" message since the email is derived from the username.
+        const taken = /already|registered|exists/i.test(error.message);
+        setErrorMsg(taken ? t("auth.usernameTaken") : error.message);
         setLoading(false);
         return;
       }
 
       update({
         name: displayName,
-        email: email.trim(),
+        username: uname,
+        email: syntheticEmail,
         onboarded: false,
       });
 
-      // If Supabase has email confirmation enabled, data.session will be null
+      // With email confirmation OFF (required for username accounts), a session
+      // is created immediately. If it's still on, data.session is null.
       if (data.user && !data.session) {
         setConfirmationSent(true);
         setLoading(false);
@@ -92,10 +107,9 @@ export default function SignUpPage() {
           <span className="grid h-16 w-16 place-items-center rounded-2xl border border-forest bg-mint text-forest">
             <CheckCircle2 size={30} strokeWidth={2.5} />
           </span>
-          <h1 className="d-md mt-7">Cek Email Anda</h1>
+          <h1 className="d-md mt-7">Akun Berhasil Dibuat</h1>
           <p className="mt-4 text-[15px] leading-relaxed text-ink-soft">
-            Tautan konfirmasi telah dikirimkan ke <strong>{email}</strong>. Silakan klik tautan
-            tersebut untuk mengaktifkan akun dan mulai belajar.
+            Akun untuk <strong>{username}</strong> sudah dibuat. Silakan masuk untuk mulai belajar.
           </p>
           <div className="mt-8">
             <Link href="/masuk" className="btn btn-primary w-full py-3 text-center">
@@ -126,22 +140,17 @@ export default function SignUpPage() {
           </div>
 
           <form onSubmit={handleEmailSignUp} className="space-y-4">
-            <Field
-              label={t("auth.name")}
-              placeholder={t("auth.namePlaceholder")}
-              value={name}
-              onChange={setName}
-              autoComplete="nickname"
-            />
-            <Field
-              label={t("auth.email")}
-              placeholder={t("auth.emailPlaceholder")}
-              value={email}
-              onChange={setEmail}
-              type="email"
-              required
-              autoComplete="email"
-            />
+            <div>
+              <Field
+                label={t("auth.username")}
+                placeholder={t("auth.usernamePlaceholder")}
+                value={username}
+                onChange={(v) => setUsername(normalizeUsername(v))}
+                required
+                autoComplete="username"
+              />
+              <p className="mt-1.5 text-xs text-ink-faint">{t("auth.usernameHint")}</p>
+            </div>
 
             <div>
               <label className="label-mono mb-1.5 block text-ink-faint" htmlFor="pw">

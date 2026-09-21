@@ -286,8 +286,14 @@ function StageBlock({
             return (
               <li key={item.id}>
                 {ii > 0 && <Connector from={[0, 64, -48][(ii - 1) % 3]} to={offset} />}
-                <div className="flex justify-center" style={{ transform: `translateX(${offset}px)` }}>
-                  <ItemNode item={item} done={done} current={isCurrent} locked={locked} />
+                {/* Offset the node itself, not a full-width wrapper — translating a
+                    full-width box would push its edge past the viewport and widen
+                    the page on narrow screens. The inner element is a flex item, so
+                    it shrinks to the node's width and stays on-screen when shifted. */}
+                <div className="flex justify-center">
+                  <div style={{ transform: `translateX(${offset}px)` }}>
+                    <ItemNode item={item} done={done} current={isCurrent} locked={locked} />
+                  </div>
                 </div>
               </li>
             );

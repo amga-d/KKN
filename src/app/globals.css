@@ -90,6 +90,12 @@
     font-size: 16px;
     line-height: 1.5;
     overscroll-behavior-y: none;
+    /* Clip horizontal overflow so decorative offsets (e.g. the zig-zag learning
+       trail's translateX nodes) can't widen the viewport, zoom out the page, or
+       push the fixed mobile tab bar's last item off-screen. `clip` (not
+       `hidden`) avoids turning body into a scroll container, so sticky headers
+       keep working. */
+    overflow-x: clip;
     transition: background-color 0.25s ease, color 0.25s ease;
   }
 
